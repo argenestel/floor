@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Connect } from '../components/Connect'
+import { Paycheck } from '../components/Paycheck'
 import deployments from '../deployments.json'
 import { contracts, type Mode, type Policy } from '../lib/contracts'
 import { formatRate, plural } from '../lib/currencies'
@@ -21,6 +22,13 @@ function countdown(seconds: number) {
     const n = Math.floor((i ? seconds % units[first][0] : seconds) / size)
     return n + ' ' + name + (n === 1 ? '' : 's')
   }).join(' ')
+}
+
+/** Where the paycheck ended up: resting on the floor, held up by a payout, or still above it. */
+function Scene({policy}: {policy: Policy}) {
+  const outcome = policy.status === 1 ? policy.payout ? 'paid' : 'above' : 'waiting'
+  return <div className={'scene ' + outcome} aria-hidden="true">
+    <Paycheck mood={outcome === 'waiting' ? 'calm' : 'happy'}/><i/></div>
 }
 
 export function Floors({session, switchMode}: {session: Session; switchMode: (mode: Mode) => void}) {
@@ -77,11 +85,12 @@ export function Floors({session, switchMode}: {session: Session; switchMode: (mo
     <ul className="floors">{policies.map(p => {
       const [title, detail] = state(p)
       return <li key={String(p.id)}>
-        <div><h2>{dollars(p.amount)} paycheck</h2>
+        <Scene policy={p}/>
+        <div className={p.status === 1 && p.payout ? 'paid' : undefined}><h2>{title}</h2><p>{detail}</p></div>
+        <div><h3>{dollars(p.amount)} paycheck</h3>
           <p>Floor of {formatRate(p.floor_rate)} {plural(p.currency)} per dollar</p>
           <p className="note">Floor #{String(p.id)}, payday {new Date(Number(p.expiry) * 1000)
             .toLocaleString('en-US', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}</p></div>
-        <div className={p.status === 1 && p.payout ? 'paid' : undefined}><b>{title}</b><p>{detail}</p></div>
         {p.status === 0 && Number(p.expiry) - now <= -LEDGER_LAG &&
           <button className="primary" disabled={busy} onClick={() => transact(async w => {
             const paid = await api.settle(w, p.id)

@@ -17,7 +17,7 @@ try {
   const status = page.getByRole('status')
 
   await page.goto(process.env.BASE ?? server.resolvedUrls.local[0])
-  const fee = page.getByText('Fee, paid now')
+  const fee = page.getByText(/^Fee today/)
   const settled = async () => {
     await status.getByRole('button', {name: 'Dismiss'}).waitFor({timeout: 90_000})
     const text = await status.locator('p').innerText()
@@ -59,7 +59,7 @@ try {
   await page.getByRole('button', {name: 'Get my result'}).click({timeout: 150_000})
   const outcome = await settled()
   assert.match(outcome, /paid you|No payout/)
-  await page.locator('.floors').getByText(/^Paid \$|^No payout/).waitFor({timeout: 20_000})
+  await page.locator('.floors h2').getByText(/^Paid \$|^No payout/).waitFor({timeout: 20_000})
   await shot('settled')
 
   await page.getByRole('link', {name: 'Pay someone'}).click()

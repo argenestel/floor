@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Connect } from '../components/Connect'
-import { Outcomes } from '../components/Outcomes'
+import { Stairs } from '../components/Stairs'
 import deployments from '../deployments.json'
 import { contracts, isPriceChange, validAccount, type Quote } from '../lib/contracts'
 import { currencies, formatRate, plural } from '../lib/currencies'
@@ -20,11 +20,11 @@ const SMALLEST = 10n * UNIT
 // `below` is how far under today's rate the floor sits, in percent.
 export type Draft = { paycheck: string; worker: string; below: number }
 type Props = {
-  paying: boolean; session: Session; draft: Draft; edit: (change: Partial<Draft>) => void
+  intro: ReactNode; paying: boolean; session: Session; draft: Draft; edit: (change: Partial<Draft>) => void
   currency: string; setCurrency: (c: string) => void
 }
 
-export function Protect({paying, session, draft, edit, currency, setCurrency}: Props) {
+export function Protect({intro, paying, session, draft, edit, currency, setCurrency}: Props) {
   const {mode, wallet, funds, ready, revision, busy, transact} = session
   const {paycheck, worker, below} = draft
   const replay = mode === 'replay'
@@ -67,8 +67,6 @@ export function Protect({paying, session, draft, edit, currency, setCurrency}: P
   const upToCent = (value: bigint) => usd(ceilDiv(value, CENT) * CENT)
   const price = upToCent(fee)
   const target = local(currency, amount * floor / UNIT, amount * spot / UNIT < 100n * UNIT)
-  // Past this fall the payout is at its limit of 10% of the paycheck.
-  const limit = Math.round(100 - (100 - below) / 1.1)
   const badWorker = paying && !validAccount(worker)
   const problem = tooSmall ? undefined : closed ? 'Currency markets are closed for the weekend. Sales reopen Sunday at 22:00 UTC.'
     : funds != null && funds < (paying ? amount : fee) ? 'You have ' + usd(funds) + ' in test dollars, which isn’t enough for this.'
@@ -88,17 +86,13 @@ export function Protect({paying, session, draft, edit, currency, setCurrency}: P
   }
   const rate = formatRate(floor) + ' ' + plural(currency)
 
-  return <>
-    <div className="protect">
-      <section className="summary" aria-label="Your floor">
-        {loading ? <h2>Loading {replay ? 'the demo' : 'today’s'} rate…</h2>
-          : tooSmall ? <h2>Enter a paycheck to see {paying ? 'the' : 'your'} floor</h2> : <>
-          <h2>{paying ? 'The worker’s' : 'Your'} floor is <strong>{target}</strong></h2>
-          <p>It costs {price} today. If a dollar buys less than {rate} on payday, Floor
-            pays {paying ? 'the worker' : 'you'} the difference, up to {dollars(most)}.</p>
-        </>}
-      </section>
+  const waiting = loading ? 'Loading ' + (replay ? 'the demo' : 'today’s') + ' rate…'
+    : tooSmall ? 'Enter a paycheck to see ' + (paying ? 'the' : 'your') + ' floor' : undefined
 
+  return <>
+    <section className="sky">
+    {intro}
+    <div className="hero">
       <form className="panel" aria-label="Paycheck details" onSubmit={e => {
         e.preventDefault()
         transact(async w => {
@@ -140,10 +134,11 @@ export function Protect({paying, session, draft, edit, currency, setCurrency}: P
           <span className="ends"><span>Lower fee</span><span>More protection</span></span>
           {!loading && <span className="note">{below}% below {known ? replay ? 'the demo’s' : 'today’s' : 'a sample'} rate of {formatRate(spot)}</span>}
         </label>
-        <dl>
-          <div><dt>{offer ? 'Fee, paid now' : 'Estimated fee'}</dt><dd>{loading || tooSmall ? '…' : price}</dd></div>
-          {paying && <div><dt>Worker gets now</dt><dd>{loading || tooSmall ? '…' : usd(amount - fee)}</dd></div>}
-        </dl>
+        <div className="answer">
+          <p>{paying ? 'The worker’s floor is' : 'Your floor is'}<strong>{waiting ? '…' : target}</strong></p>
+          <p>{offer ? 'Fee today' : 'Estimated fee'}<b>{waiting ? '…' : price}</b></p>
+          {paying && <p className="gets">Worker gets now<b>{waiting ? '…' : usd(amount - fee)}</b></p>}
+        </div>
         {problem && <p className="problem">{problem}</p>}
         {wallet ? <button className="primary" disabled={!offer || busy || badWorker || !!problem}>
           {paying && !worker ? 'Add the worker’s address to send' : paying ? 'Send ' + dollars(amount)
@@ -151,20 +146,15 @@ export function Protect({paying, session, draft, edit, currency, setCurrency}: P
           : <Connect session={session}/>}
         {wallet && offer && <p className="note">{replay ? 'The demo rate changes every 10 seconds. Your floor and fee use the newest one when you buy.'
           : 'The fee moves with the exchange rate.'} You’ll never pay more than {upToCent(highestFee)}.</p>}
-        {!paying && <p className="note"><b>Come back within a day of payday</b> to get your result. After that,
-          you may only get your fee back.</p>}
+        {!tooSmall && <p className="note">Floor pays at most {dollars(most)} here, 10% of the paycheck. {!paying && <><b>Come back
+          within a day of payday</b> for your result, or you may only get your fee back.</>}</p>}
       </form>
 
-      {!loading && !tooSmall && <section className="payday" aria-label="What happens on payday">
-        <h2>What {paying ? 'the' : 'your'} paycheck would be worth on payday</h2>
-        <Outcomes {...{currency, amount, spot, floor}}/>
-        <p className="note">Floor pays at most 10% of the paycheck, {dollars(most)} here. If the dollar falls more than
-          about {limit}%, {paying ? 'the worker ends' : 'you end'} up below the floor. These totals are before
-          the {price} fee.</p>
-      </section>}
+      <Stairs {...{currency, amount, spot, floor, paying, waiting}}/>
     </div>
+    </section>
 
-    {!paying && <section className="how">
+    {!paying && <section className="how page">
       <h2>How it works</h2>
       <ol>
         <li><h3>Choose your floor</h3><p>Pay a small fee once. The most Floor could owe you is set aside in a Stellar contract right away.</p></li>

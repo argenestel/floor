@@ -26,9 +26,9 @@ export const dollars = (value: bigint) => usd(value).replace(/\.00$/, '')
 
 const symbols: Record<string, string> = {BRL: 'R$', MXN: 'MX$', ARS: 'AR$', EUR: '€'}
 /** A short number for tight spaces, such as 5,446 or 1.152M. */
-export const compact = (value: bigint) => {
+export const compact = (value: bigint, cents = false) => {
   const n = Number(value) / 1e7
-  return n < 100_000 ? n.toLocaleString('en-US', {maximumFractionDigits: n < 100 ? 2 : 0})
+  return n < 100_000 ? n.toLocaleString('en-US', {maximumFractionDigits: cents ? 2 : 0})
     : n.toLocaleString('en-US', {notation: 'compact', maximumSignificantDigits: 4})
 }
 

@@ -13,14 +13,14 @@ const pages = {
     intro: 'For people paid in dollars who spend in another currency. Pay a small fee today. If the dollar is below your floor on payday, Floor pays you the difference, up to 10% of the paycheck.'},
   pay: {link: 'Pay someone', title: 'Pay someone in dollars, with a floor',
     intro: 'The worker gets the money right away, minus the fee. If the dollar is below the floor on the date you choose, Floor pays them the difference.'},
-  floors: {link: 'My floors', title: 'My floors', intro: ''},
+  floors: {link: 'My floors', title: 'My floors', intro: 'Your protected paychecks, and how each one turned out.'},
   vault: {link: 'Vault', title: 'Fund the payouts',
     intro: 'The vault is the pool of money behind every floor. Depositors collect the fees and cover the payouts.'},
 }
 type Page = keyof typeof pages
 const modes: Record<Mode, {label: string; about: string}> = {
-  live: {label: 'Live rates', about: 'Paydays are 7 to 30 days away. To see a result in minutes, use the fast demo. Test dollars only.'},
-  replay: {label: 'Fast demo', about: 'Real 2025 rates, one trading day every 10 seconds. Paydays are minutes away. Test dollars only.'},
+  live: {label: 'Live rates', about: 'Paydays are 7 to 30 days away. Test dollars only.'},
+  replay: {label: 'Fast demo', about: 'Real 2025 rates, sped up: a day every 10 seconds. Test dollars only.'},
 }
 
 // How far under the rate the floor starts, in percent. At 4% a 10-day demo floor almost never pays. At 1% about a third do.
@@ -94,11 +94,25 @@ export function App() {
     transact: action => run('Confirming on Stellar. This takes about 10 seconds.', () => action(wallet!)),
   }
 
+  const intro = <div className="intro">
+    <h1>{pages[page].title}</h1>
+    <div>
+    <p>{pages[page].intro}</p>
+    <div className="mode">
+      <div role="group" aria-label="Exchange rates">
+        {(['live','replay'] as const).map(m => <button key={m} aria-pressed={mode === m} disabled={busy}
+          onClick={() => switchMode(m)}>{modes[m].label}</button>)}
+      </div>
+      <p>{modes[mode].about}</p>
+    </div>
+    </div>
+  </div>
+
   return <>
     <header>
       <a className="logo" href="#/protect" aria-label="Floor home">
-        <svg viewBox="0 0 38 36" width="30" aria-hidden="true">
-          <path fill="currentColor" d="M0 11 9 1h29l-9 10zm0 12 9-10h22l-9 10zm0 12 9-10h15L15 35z"/>
+        <svg viewBox="0 0 38 32" width="36" aria-hidden="true">
+          <path fill="var(--blue)" d="M0 4h12v24H0zM12 14h12v14H12z"/><path fill="var(--red)" d="M12 14h26v8H12z"/>
         </svg>Floor
       </a>
       <nav>{Object.entries(pages).map(([key, {link}]) =>
@@ -118,21 +132,12 @@ export function App() {
       </div>
     </header>
     <main>
-      <div className="intro">
-        <h1>{pages[page].title}</h1>
-        {pages[page].intro && <p>{pages[page].intro}</p>}
-      </div>
-      <div className="mode">
-        <div role="group" aria-label="Exchange rates">
-          {(['live','replay'] as const).map(m => <button key={m} aria-pressed={mode === m} disabled={busy}
-            onClick={() => switchMode(m)}>{modes[m].label}</button>)}
-        </div>
-        <p>{modes[mode].about}</p>
-      </div>
-      {page === 'vault' ? <Vault key={mode} session={session}/>
-        : page === 'floors' ? <Floors key={mode + wallet?.address} session={session} switchMode={switchMode}/>
-        : <Protect key={mode + page} paying={page === 'pay'} {...{session, draft, currency, setCurrency}}
-            edit={change => setDraft(d => ({...d, ...change}))}/>}
+      {page === 'protect' || page === 'pay'
+        ? <Protect key={mode + page} paying={page === 'pay'} {...{intro, session, draft, currency, setCurrency}}
+            edit={change => setDraft(d => ({...d, ...change}))}/>
+        : <><section className="sky">{intro}</section>
+          <div className="page">{page === 'vault' ? <Vault key={mode} session={session}/>
+            : <Floors key={mode + wallet?.address} session={session} switchMode={switchMode}/>}</div></>}
     </main>
     <footer>Floor runs on the Stellar test network with test dollars. No real money is involved. <a
       href="https://github.com/argenestel/floor">Source code</a></footer>

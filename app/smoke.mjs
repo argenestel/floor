@@ -11,13 +11,15 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   await page.route('https://soroban-testnet.stellar.org/**', route => route.abort())
   await page.goto(base)
-  await page.locator('.outcomes').waitFor()
+  await page.locator('.stairs').waitFor()
   await page.evaluate(() => document.fonts.ready)
   const fits = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360)
   for (const currency of ['ARS','EUR','MXN','BRL']) {
     await page.selectOption('select', currency)
     await fits()
   }
+  await page.getByRole('button',{name:'If the dollar falls 15%'}).click()
+  await page.getByText('the most it can').waitFor()
   const slider = page.getByRole('slider', {name:'My floor'})
   const floor = async () => Number((await slider.getAttribute('aria-valuetext')).split(' ')[0])
   const start = await floor()
