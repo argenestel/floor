@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["contracts/floor", "contracts/replay-oracle"]
+members = ["contracts/floor", "contracts/replay-oracle", "contracts/test-dollar"]
 
 [workspace.package]
 version = "0.1.0"
