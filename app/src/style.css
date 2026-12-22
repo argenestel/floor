@@ -1,0 +1,8 @@
+body {
+  margin: 0;
+  background: #ffcc26;
+  color: #302409;
+  font: 1rem/1.4 'Atkinson Hyperlegible Next', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+h1 { font-family: 'Familjen Grotesk', sans-serif }
