@@ -1,3 +1,4 @@
+import { Vault } from './screens/Vault'
 import { Floors } from './screens/Floors'
 import { useEffect, useState } from 'react'
 import deployments from './deployments.json'
@@ -7,7 +8,7 @@ import { useRead, type Session } from './lib/session'
 import { usd } from './lib/format'
 import { Protect } from './screens/Protect'
 
-const pages = {protect: 'Protect', pay: 'Pay someone', floors: 'My floors'}
+const pages = {protect: 'Protect', pay: 'Pay someone', floors: 'My floors', vault: 'Vault'}
 export function App() {
   const [hash, navigate] = useState(location.hash)
   const [mode, setMode] = useState<Mode>('live')
@@ -94,7 +95,7 @@ export function App() {
       </div>
       {mode === 'replay' && <p className="banner">Real 2025 rates, one trading day every 10 seconds, looping.</p>}
       <div role="status">{(notice || funds.error) && <p className="banner">{notice || funds.error}</p>}</div>
-      {page === 'floors' ? <Floors key={mode+wallet?.address} session={session}/> :
+      {page === 'vault' ? <Vault key={mode} session={session}/> : page === 'floors' ? <Floors key={mode+wallet?.address} session={session}/> :
       <Protect key={mode+hash} prefill={page === 'pay' ? new URLSearchParams(hash.split('?')[1]) : undefined} session={session} currency={currency} setCurrency={setCurrency}/>}
       <footer>
         <span>Stellar testnet. {ready ? 'Test dollars only.' : 'Contracts are not deployed yet. Simulation only.'}</span>
