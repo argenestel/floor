@@ -12,9 +12,6 @@ use soroban_sdk::{
 
 /// Prices use 14 decimals, like Reflector.
 const DECIMALS: u32 = 14;
-const DAY_IN_LEDGERS: u32 = 17_280;
-const TTL_EXTEND_TO: u32 = 90 * DAY_IN_LEDGERS;
-const TTL_THRESHOLD: u32 = 60 * DAY_IN_LEDGERS;
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -73,12 +70,10 @@ impl ReplayOracle {
 
     /// The replayed price at `timestamp`, or `None` before the replay starts or in the future.
     pub fn price(env: Env, asset: Asset, timestamp: u64) -> Option<PriceData> {
-        extend_ttl(&env);
         price_at(&env, &asset, timestamp)
     }
 
     pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
-        extend_ttl(&env);
         price_at(&env, &asset, env.ledger().timestamp())
     }
 
@@ -134,12 +129,6 @@ fn price_at(env: &Env, asset: &Asset, timestamp: u64) -> Option<PriceData> {
         price: prices.get(index as u32)?,
         timestamp: timestamp - timestamp % step,
     })
-}
-
-fn extend_ttl(env: &Env) {
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 #[cfg(test)]

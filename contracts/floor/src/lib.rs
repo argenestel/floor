@@ -21,10 +21,14 @@ const UNIT: i128 = 10_000_000;
 /// Keeps dust floors from filling up someone's list.
 const MIN_AMOUNT: i128 = 10 * UNIT;
 const MIN_DEPOSIT: i128 = UNIT;
-/// With `MAX_FLOOR_RATE` and the oracle's own limit, this rules out overflow.
-const MAX_AMOUNT: i128 = 1_000_000_000 * UNIT;
+/// Limits the vault and each floor. With `MAX_FLOOR_RATE` and the oracle's own limit, it keeps the
+/// maths well inside i128.
+const MAX_AMOUNT: i128 = 10_000_000 * UNIT;
+/// What a 1 USD deposit into an empty vault gets. Fewer shares than this price deposits too coarsely.
+const MIN_SHARES: i128 = 1_000 * UNIT;
 const MAX_FLOOR_RATE: i128 = 1_000_000 * UNIT;
 const MAX_PAGE: u32 = 20;
+const DAY: u64 = 86_400;
 
 #[contract]
 pub struct Floor;
@@ -51,7 +55,8 @@ impl Floor {
             && bps.contains(&config.max_utilisation_bps)
             && config.min_tenor > 0
             && config.min_tenor <= config.max_tenor
-            && config.max_tenor <= 90 * 86_400
+            && config.max_tenor <= 90 * DAY
+            && config.grace <= 30 * DAY
             && config.year_secs > 0
             && oracle::OracleClient::new(&env, &config.oracle).decimals() == oracle::DECIMALS
             && TokenClient::new(&env, &config.token).decimals() == 7;
@@ -74,7 +79,6 @@ impl Floor {
                 policies: 0,
             },
         );
-        storage::extend_instance(&env);
         Ok(())
     }
 
@@ -145,7 +149,6 @@ impl Floor {
 
     /// Record the settlement price for a payday. Anyone can call it, and the first record is final.
     pub fn fix(env: Env, currency: Symbol, expiry: u64) -> Result<i128, Error> {
-        storage::extend_instance(&env);
         if !storage::currencies(&env).contains_key(currency.clone()) {
             return Err(Error::UnknownCurrency);
         }
@@ -220,7 +223,6 @@ impl Floor {
         vault.shares += shares;
         storage::set_vault(&env, &vault);
         storage::set_shares(&env, &owner, storage::shares(&env, &owner) + shares);
-        storage::extend_instance(&env);
         token(&env).transfer(&owner, env.current_contract_address(), &amount);
         events::Deposited {
             owner,
@@ -245,6 +247,10 @@ impl Floor {
             return Err(Error::InsufficientShares);
         }
         let mut vault = storage::vault(&env);
+        // Someone has to own what open floors release, or the next deposit would be mispriced.
+        if vault.locked > 0 && vault.shares - shares < MIN_SHARES {
+            return Err(Error::InsufficientShares);
+        }
         let amount = math::assets_for_shares(shares, vault.assets - vault.locked, vault.shares);
         if amount <= 0 || amount < min_amount {
             return Err(Error::Slippage);
@@ -253,7 +259,6 @@ impl Floor {
         vault.shares -= shares;
         storage::set_vault(&env, &vault);
         storage::set_shares(&env, &owner, held - shares);
-        storage::extend_instance(&env);
         token(&env).transfer(&env.current_contract_address(), &owner, &amount);
         events::Withdrawn {
             owner,
@@ -361,14 +366,16 @@ fn price_order(env: &Env, order: &Order) -> Result<Quote, Error> {
 
     let now = env.ledger().timestamp();
     let tenor = order.expiry.saturating_sub(now);
-    let resolution = oracle::OracleClient::new(env, &config.oracle).resolution();
+    let resolution = u64::from(oracle::OracleClient::new(env, &config.oracle).resolution());
     if tenor < config.min_tenor
         || tenor > config.max_tenor
-        || !order.expiry.is_multiple_of(u64::from(resolution))
+        || !order.expiry.is_multiple_of(resolution)
     {
         return Err(Error::InvalidExpiry);
     }
-    if config.market_hours && (math::market_closed(now) || math::market_closed(order.expiry)) {
+    let first_fixing_price = order.expiry - oracle::fixing_window(resolution);
+    let needs_open_market = [now, first_fixing_price, order.expiry];
+    if config.market_hours && needs_open_market.into_iter().any(math::market_closed) {
         return Err(Error::MarketClosed);
     }
 
@@ -427,7 +434,7 @@ fn open(
     storage::set_vault(env, &vault);
     let locked = storage::locked(env, &order.currency) + quote.max_payout;
     storage::set_locked(env, &order.currency, locked);
-    storage::set_policy(
+    storage::add_policy(
         env,
         &Policy {
             id,
@@ -444,8 +451,6 @@ fn open(
             payout: 0,
         },
     );
-    storage::add_owned(env, beneficiary, id);
-    storage::extend_instance(env);
     token(env).transfer(payer, env.current_contract_address(), &quote.premium);
     events::Bought {
         beneficiary: beneficiary.clone(),
@@ -463,7 +468,6 @@ fn open(
 
 /// An open floor whose payday has passed.
 fn open_policy(env: &Env, id: u64) -> Result<Policy, Error> {
-    storage::extend_instance(env);
     let policy = storage::policy(env, id)?;
     if policy.status != Status::Open {
         return Err(Error::NotOpen);

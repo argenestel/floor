@@ -49,6 +49,11 @@ pub fn fresh_price(
     checked(latest.price)
 }
 
+/// The time between the first and last prices of a fixing.
+pub fn fixing_window(resolution: u64) -> u64 {
+    (FIXING_PRICES - 1) * resolution
+}
+
 /// The mean of the last prices up to `expiry`. Every one must exist at its exact time.
 ///
 /// A feed that fails outright counts as having no price, so floors can still be refunded.

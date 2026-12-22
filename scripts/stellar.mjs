@@ -68,7 +68,8 @@ function cli(args, { transaction = false, optional = false } = {}) {
   if (result.status !== 0) {
     if (optional) return null;
     if (args[1] === "fund" && /already (?:exists|funded)/i.test(logs)) return;
-    const reason = logs.match(/Error\(Contract, #\d+\)/)?.[0] ?? `exit ${result.status}`;
+    const reason = logs.match(/Error\(Contract, #\d+\)/)?.[0]
+      ?? logs.match(/transaction submission failed: \w+/)?.[0] ?? `exit ${result.status}`;
     throw new Error(`stellar ${label} failed (${reason})`);
   }
   return result.stdout.trim();
@@ -121,6 +122,16 @@ function invoke(id, fn, args, transaction) {
   // Keep unquoted large integers exact too, using Node 22's original JSON token.
   return output === "" ? null : JSON.parse(output, (_, value, context) =>
     typeof value === "number" && !Number.isSafeInteger(value) ? context.source : value);
+}
+
+/** Pay rent so that a contract and its code live for at least `days` more days. */
+export function extend(id, days) {
+  const ledgers = String(days * 17_280);
+  const args = ["contract", "extend", ...source, "--ledgers-to-extend", ledgers, "--ttl-ledger-only"];
+  const hash = cli(["contract", "info", "hash", "--id", contractId(id), "--network", "testnet"]);
+  if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("Unexpected contract code hash");
+  cli([...args, "--id", id], { transaction: true });
+  cli([...args, "--wasm-hash", hash], { transaction: true });
 }
 
 export const read = (id, fn, args = {}) => invoke(id, fn, args, false);

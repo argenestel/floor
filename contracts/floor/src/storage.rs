@@ -1,5 +1,7 @@
 //! Every storage key and its lifetime.
 //!
+//! Users pay rent only for their own entries: a floor for its term, a deposit for a month. Keeping
+//! the contract itself alive costs far more, so that is the operator's job (`scripts/extend.mjs`).
 //! Persistent entries are archived, never deleted, when their lifetime runs out. An archived floor
 //! must be restored before it can be read, so it can never be mistaken for a missing one.
 
@@ -7,9 +9,11 @@ use soroban_sdk::{contracttype, Address, Env, IntoVal, Map, Symbol, TryFromVal, 
 
 use crate::types::{Config, CurrencyConfig, Error, Policy, Vault};
 
+const SECONDS_PER_LEDGER: u64 = 5;
 const DAY_IN_LEDGERS: u32 = 17_280;
-const TTL_EXTEND_TO: u32 = 150 * DAY_IN_LEDGERS;
-const TTL_THRESHOLD: u32 = 120 * DAY_IN_LEDGERS;
+const DEPOSIT_LIFETIME: u32 = 30 * DAY_IN_LEDGERS;
+/// How long a floor stays readable after payday without being restored.
+const AFTER_PAYDAY: u32 = 7 * DAY_IN_LEDGERS;
 
 #[contracttype]
 enum Key {
@@ -24,12 +28,6 @@ enum Key {
     OwnedCount(Address),
     Owned(Address, u32),
     Fixing(Symbol, u64),
-}
-
-pub fn extend_instance(env: &Env) {
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 pub fn set_admin(env: &Env, admin: &Address) {
@@ -78,7 +76,9 @@ pub fn locked(env: &Env, currency: &Symbol) -> i128 {
 }
 
 pub fn set_shares(env: &Env, owner: &Address, shares: i128) {
-    set(env, &Key::Shares(owner.clone()), &shares);
+    let key = Key::Shares(owner.clone());
+    set(env, &key, &shares);
+    keep(env, &key, DEPOSIT_LIFETIME);
 }
 
 pub fn shares(env: &Env, owner: &Address) -> i128 {
@@ -89,14 +89,27 @@ pub fn set_policy(env: &Env, policy: &Policy) {
     set(env, &Key::Policy(policy.id), policy);
 }
 
-pub fn policy(env: &Env, id: u64) -> Result<Policy, Error> {
-    get(env, &Key::Policy(id)).ok_or(Error::NotFound)
+/// Record a new floor and keep it, and its place in the owner's list, until after payday.
+pub fn add_policy(env: &Env, policy: &Policy) {
+    let owner = &policy.beneficiary;
+    let count = owned_count(env, owner);
+    set_policy(env, policy);
+    set(env, &Key::Owned(owner.clone(), count), &policy.id);
+    set(env, &Key::OwnedCount(owner.clone()), &(count + 1));
+
+    let term = (policy.expiry - policy.bought_at) / SECONDS_PER_LEDGER;
+    let ledgers = term as u32 + AFTER_PAYDAY;
+    for key in [
+        Key::Policy(policy.id),
+        Key::Owned(owner.clone(), count),
+        Key::OwnedCount(owner.clone()),
+    ] {
+        keep(env, &key, ledgers);
+    }
 }
 
-pub fn add_owned(env: &Env, owner: &Address, id: u64) {
-    let count = owned_count(env, owner);
-    set(env, &Key::Owned(owner.clone(), count), &id);
-    set(env, &Key::OwnedCount(owner.clone()), &(count + 1));
+pub fn policy(env: &Env, id: u64) -> Result<Policy, Error> {
+    get(env, &Key::Policy(id)).ok_or(Error::NotFound)
 }
 
 pub fn owned_count(env: &Env, owner: &Address) -> u32 {
@@ -117,9 +130,10 @@ pub fn fixing(env: &Env, currency: &Symbol, expiry: u64) -> Option<i128> {
 
 fn set<V: IntoVal<Env, Val>>(env: &Env, key: &Key, value: &V) {
     env.storage().persistent().set(key, value);
-    env.storage()
-        .persistent()
-        .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn keep(env: &Env, key: &Key, ledgers: u32) {
+    env.storage().persistent().extend_ttl(key, ledgers, ledgers);
 }
 
 fn get<V: TryFromVal<Env, Val>>(env: &Env, key: &Key) -> Option<V> {

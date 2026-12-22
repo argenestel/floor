@@ -8,8 +8,8 @@ use soroban_sdk::{
 
 const FAUCET: i128 = 5_000 * 10_000_000;
 const DAY_IN_LEDGERS: u32 = 17_280;
-const TTL_THRESHOLD: u32 = 60 * DAY_IN_LEDGERS;
-const TTL_EXTEND_TO: u32 = 90 * DAY_IN_LEDGERS;
+const TTL_THRESHOLD: u32 = 7 * DAY_IN_LEDGERS;
+const TTL_EXTEND_TO: u32 = 30 * DAY_IN_LEDGERS;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -151,12 +151,6 @@ impl TokenInterface for TestDollar {
     }
 }
 
-fn extend_ttl(env: &Env) {
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
-}
-
 fn check_amount(env: &Env, amount: i128) {
     if amount < 0 {
         panic_with_error!(env, Error::NegativeAmount);
@@ -164,7 +158,6 @@ fn check_amount(env: &Env, amount: i128) {
 }
 
 fn read_balance(env: &Env, key: &DataKey) -> i128 {
-    extend_ttl(env);
     let balances = env.storage().persistent();
     if let Some(balance) = balances.get(key) {
         balances.extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
@@ -200,7 +193,6 @@ fn debit(env: &Env, from: &Address, amount: i128) {
 
 // Temporary storage can outlive a short approval because of the network minimum TTL.
 fn read_allowance(env: &Env, key: &DataKey) -> (i128, u32) {
-    extend_ttl(env);
     let entry: (i128, u32) = env.storage().temporary().get(key).unwrap_or_default();
     if entry.1 < env.ledger().sequence() {
         (0, 0)
@@ -210,7 +202,6 @@ fn read_allowance(env: &Env, key: &DataKey) -> (i128, u32) {
 }
 
 fn write_allowance(env: &Env, key: &DataKey, amount: i128, until: u32) {
-    extend_ttl(env);
     let allowances = env.storage().temporary();
     if amount == 0 {
         allowances.remove(key);

@@ -19,6 +19,8 @@ const STEP: u64 = 300;
 const NOW: u64 = 1_798_027_200;
 /// Saturday 26 December 2026, 00:00 UTC.
 const WEEKEND: u64 = 1_798_243_200;
+/// Sunday 27 December 2026, 22:00 UTC.
+const REOPENING: u64 = WEEKEND + DAY + 22 * 3_600;
 const BRL: Symbol = symbol_short!("BRL");
 const MXN: Symbol = symbol_short!("MXN");
 
@@ -297,6 +299,8 @@ fn rejects_bad_orders() {
         (BRL, 1_000, 582, NOW, Some(Error::InvalidExpiry)),
         (BRL, 1_000, 582, NOW + 91 * DAY, Some(Error::InvalidExpiry)),
         (BRL, 1_000, 582, WEEKEND, Some(Error::MarketClosed)),
+        (BRL, 1_000, 582, REOPENING, Some(Error::MarketClosed)),
+        (BRL, 1_000, 582, REOPENING + 2 * STEP, None),
     ] {
         assert_eq!(s.quote_error(currency, dollars, cents, expiry), expected);
     }
@@ -392,6 +396,28 @@ fn a_first_depositor_cannot_steal_from_the_second() {
     s.mint.mint(&victim, &(100 * USD));
     s.floor.deposit(&victim, &(100 * USD), &0);
     assert!(s.floor.position(&victim).withdrawable >= 100 * USD - 10);
+}
+
+#[test]
+fn the_last_depositor_stays_until_open_floors_settle() {
+    let s = setup();
+    let week = NOW + 7 * DAY;
+    let id = s.buy(BRL, 10_000, 582, week);
+    let shares = s.floor.position(&s.lender).shares;
+    assert_eq!(
+        s.floor.try_withdraw(&s.lender, &shares, &0),
+        Err(Ok(Error::InsufficientShares))
+    );
+    s.floor.withdraw(&s.lender, &(shares - 1_000 * USD), &0);
+    s.env.ledger().set_timestamp(week);
+    s.floor.settle(&id);
+
+    let newcomer = Address::generate(&s.env);
+    s.mint.mint(&newcomer, &(2 * USD));
+    s.floor.deposit(&newcomer, &(2 * USD), &0);
+    assert!(s.floor.position(&newcomer).withdrawable >= 2 * USD - USD / 1_000);
+    s.floor.withdraw(&s.lender, &(1_000 * USD), &0);
+    s.assert_solvent();
 }
 
 #[test]

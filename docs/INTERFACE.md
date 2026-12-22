@@ -88,13 +88,26 @@ set_currency(currency: Symbol, config: CurrencyConfig)
 With `K` the floor rate and `P` the oracle price, both as plain numbers:
 
 - **Fixing**: the mean of the three prints at `expiry - 2r`, `expiry - r` and `expiry`, where `r` is the oracle resolution.
-- **Payout**: `amount * min(max(K * P - 1, 0), cap)`, rounded down.
+- **Payout**: `amount * min(max(K * P - 1, 0), cap)`. `K * P - 1` is rounded down to 9 decimals first, then the result
+  is rounded down.
 - **Premium**: let `r = K * P`, `d = r - 1`, `h = r * vol * sqrt(3 * tenor / year)`. Treat the future rate as uniform
   within `±h`: `C(x) = 0` if `x <= -h`, `x` if `x >= h`, else `(x + h)^2 / 4h`. The expected payout is
   `E = C(d) - C(d - cap)`. With `u` the share of the vault locked after the sale, the rate is
   `E * (1.10 + 0.50 * u^2) + 0.01 * cap`, rounded up. It can never exceed `cap`.
 - **Vault shares**: deposits are priced as if no open floor pays out (`assets`), withdrawals as if every open floor pays
   its maximum (`assets - locked`). A depositor therefore cannot buy into unearned premiums or leave ahead of a loss.
+  While any floor is open, a withdrawal must leave at least 1,000 * 10^7 shares behind (about 1 USD at launch).
+
+## Settlement window
+
+Reflector keeps about 24 hours of prices. Anyone can call `fix` or `settle` in that time, and a recorded fixing is final.
+If nobody does, the price is gone: the floor can no longer pay out and only its premium can be refunded. Run
+`scripts/keeper.mjs` so that this never depends on the buyer.
+
+## Rent
+
+Buying a floor pays storage rent for that floor until a week after payday. The contracts' own rent is paid by the
+operator with `scripts/extend.mjs`.
 
 ## Test token
 
