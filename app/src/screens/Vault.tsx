@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { Connect } from '../components/Connect'
 import { contracts } from '../lib/contracts'
 import { exact, parse, usd } from '../lib/format'
+import { assetsForShares, sharesForDeposit, sharesForWithdrawal } from '../lib/math'
 import { useRead, type Session } from '../lib/session'
 
 export function Vault({session}: {session: Session}) {
@@ -11,55 +13,66 @@ export function Vault({session}: {session: Session}) {
   const key = [mode,revision,wallet?.address].join()
   const vault = useRead(ready && key, api.vault)
   const position = useRead(ready && !!wallet && key, () => api.position(wallet!.address))
-  const amount = parse(deposit)
-  const shares = parse(withdraw)
   const pool = vault.data
   const owner = position.data
-  const received = pool?.shares && pool.assets ? amount * pool.shares / pool.assets : amount
-  const returned = pool?.shares ? shares * (pool.assets - pool.locked) / pool.shares : 0n
-  return <div className="slip">
-    <section className="visual">
-      <h2>Where payouts come from</h2>
-      <p>Depositors collect fees and pay workers when the dollar falls. You can lose money.
-        New shares are priced as if no open floor will pay out. Withdrawals are priced as if every
-        open floor pays its maximum. Withdrawing early can lock in a loss.</p>
-      <div className="figures">
-        <div>Total assets<strong>{pool ? usd(pool.assets) : '—'}</strong></div>
-        <div>Locked for payouts<strong>{pool ? usd(pool.locked) : '—'}</strong></div>
-      </div>
-      {owner ? <div>
-        <p>Your shares <b>{exact(owner.shares)}</b></p>
-        <p>Available now <b>{usd(owner.withdrawable)}</b></p>
-        <p>If no open floor pays out <b>{usd(owner.best_case)}</b></p>
-      </div> : <p>{vault.error || position.error || (!ready ? 'Vault data will appear after deployment.'
-        : !wallet ? 'Connect a wallet to see your shares.' : 'Loading shares…')}</p>}
+  const adding = parse(deposit)
+  const taking = parse(withdraw)
+  const tooMuch = !!owner && taking > owner.withdrawable
+  const atRisk = owner ? owner.best_case - owner.withdrawable : 0n
+
+  return <div className="columns">
+    <section className="result">
+      <dl className="stats">
+        <div><dt>In the vault</dt><dd>{pool ? usd(pool.assets) : '…'}</dd></div>
+        <div><dt>Set aside for open floors</dt><dd>{pool ? usd(pool.locked) : '…'}</dd></div>
+        {wallet && <div><dt>Your money in the vault</dt><dd>{owner ? usd(owner.withdrawable) : '…'}</dd></div>}
+      </dl>
+      {atRisk > 0n && <p>You could get up to {usd(atRisk)} more if the open floors don’t pay out.</p>}
+      {(vault.error || position.error) && <p className="problem">{vault.error || position.error}</p>}
+      <h2>How you earn or lose</h2>
+      <ul className="plain">
+        <li>Every fee goes to the vault, so depositors share it.</li>
+        <li>Every payout comes from the vault. If the dollar falls far enough, you lose money.</li>
+        <li>You can withdraw at any time, but not the part set aside for open floors. If you leave
+          before those floors close, you give up that part for good.</li>
+      </ul>
     </section>
-    <section className="controls" aria-label="Manage shares">
-      <label>Deposit in test dollars
-        <span className="field">$<input inputMode="decimal" placeholder="0.00" value={deposit}
-          onChange={e => setDeposit(e.target.value)}/></span>
-      </label>
-      {!!pool && amount > 0n && <small>At least {exact(received)} shares at this price.</small>}
-      <button className="primary" disabled={busy || !pool || received <= 0n}
-        onClick={() => transact(async w => {
-          const result = await api.deposit(w,amount,received)
-          setDeposit('')
-          return 'Received ' + exact(result) + ' shares.'
-        })}>Deposit</button>
-      <label>Shares to withdraw
-        <span className="field"><input inputMode="decimal" placeholder="0.00" value={withdraw}
-          onChange={e => setWithdraw(e.target.value)}/>
-          <button disabled={!owner} onClick={() => owner && setWithdraw(exact(owner.shares))}>All</button>
-        </span>
-      </label>
-      {owner && shares > 0n && <small>{shares > owner.shares ? 'Enter fewer shares.' :
-        'At least $' + exact(returned) + ' at this price.'}</small>}
-      <button className="primary" disabled={busy || !owner || shares > owner.shares || returned <= 0n}
-        onClick={() => transact(async w => {
-          const result = await api.withdraw(w,shares,returned)
-          setWithdraw('')
-          return 'Withdrew $' + exact(result) + '.'
-        })}>Withdraw</button>
+    <section className="panel" aria-label="Move money">
+      {!wallet ? <><h2>Add money</h2><Connect session={session}/></> : <>
+        <form onSubmit={e => {
+          e.preventDefault()
+          transact(async w => {
+            await api.deposit(w, adding, sharesForDeposit(adding, pool!))
+            setDeposit('')
+            return 'Deposited ' + usd(adding) + '.'
+          })
+        }}>
+          <label>Deposit
+            <span className="field">$<input aria-label="Amount to deposit" inputMode="decimal" placeholder="0"
+              value={deposit} onChange={e => setDeposit(e.target.value)}/></span>
+          </label>
+          <button className="primary" disabled={busy || !pool || !adding}>Deposit</button>
+        </form>
+        <form onSubmit={e => {
+          e.preventDefault()
+          transact(async w => {
+            // Sending every share avoids leaving dust behind.
+            const shares = taking === owner!.withdrawable ? owner!.shares : sharesForWithdrawal(taking, pool!)
+            const got = await api.withdraw(w, shares, assetsForShares(shares, pool!))
+            setWithdraw('')
+            return 'Withdrew ' + usd(got) + '.'
+          })
+        }}>
+          <label>Withdraw
+            <span className="field">$<input aria-label="Amount to withdraw" inputMode="decimal" placeholder="0"
+              value={withdraw} onChange={e => setWithdraw(e.target.value)}/>
+              <button type="button" className="link" disabled={!owner?.withdrawable}
+                onClick={() => setWithdraw(exact(owner!.withdrawable))}>All</button></span>
+            {tooMuch && <span className="problem">You can withdraw up to {usd(owner!.withdrawable)}.</span>}
+          </label>
+          <button className="secondary" disabled={busy || !pool || !owner || !taking || tooMuch}>Withdraw</button>
+        </form>
+      </>}
     </section>
   </div>
 }

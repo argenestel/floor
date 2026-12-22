@@ -17,5 +17,10 @@ export function decimal(value: bigint, digits = 2, group = false) {
 
 export const exact = (value: bigint) => decimal(value, 7).replace(/0{1,5}$/, '')
 export const usd = (value: bigint) => '$' + decimal(value, 2, true)
-export const local = (currency: string, value: bigint) =>
-  ({BRL: 'R$', MXN: 'MX$', ARS: 'AR$', EUR: '€'}[currency] ?? currency) + decimal(value, 2, true)
+/** For prose, where round amounts read better without cents. */
+export const dollars = (value: bigint) => usd(value).replace(/\.00$/, '')
+
+const symbols: Record<string, string> = {BRL: 'R$', MXN: 'MX$', ARS: 'AR$', EUR: '€'}
+/** Local money. Leave the cents out when they don't matter. */
+export const local = (currency: string, value: bigint, cents: boolean) =>
+  (symbols[currency] ?? currency + ' ') + decimal(value, cents ? 2 : 0, true)

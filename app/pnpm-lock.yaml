@@ -11,10 +11,7 @@ importers:
       '@creit.tech/stellar-wallets-kit':
         specifier: 2.8.0
         version: 2.8.0(@types/react@19.3.4)(bufferutil@4.2.0)(near-api-js@5.1.1)(react@19.3.1)(tslib@2.9.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@fontsource/atkinson-hyperlegible-next':
-        specifier: ^5.3.1
-        version: 5.3.1
-      '@fontsource/familjen-grotesk':
+      '@fontsource-variable/public-sans':
         specifier: ^5.3.1
         version: 5.3.1
       '@stellar/stellar-sdk':
@@ -256,11 +253,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource/atkinson-hyperlegible-next@5.3.1':
-    resolution: {integrity: sha512-1rns40sm/+KEdu4BfW71d5UTU/+VzuilnIyPSs/kWNl0hzJs43MPhzD9FlUopzNWK+zLOILcYFauymy8tLJN/A==}
-
-  '@fontsource/familjen-grotesk@5.3.1':
-    resolution: {integrity: sha512-m89bd+kcczZU6IYjamEyjqSOfawIF4E3X0lnhcKsWCVRJRM1O90pBZW82fs9Ck8fq1oV7k7BtGwoD8TeK5tk7w==}
+  '@fontsource-variable/public-sans@5.3.1':
+    resolution: {integrity: sha512-CqFfKAccDwwTjSB+8xcAyiCbOcd9V35/Jm/X01OjmAkzTX5+MO78vw09oNfX9qxYcdEf+/wTc0X0SjcEIkMXEQ==}
 
   '@hot-wallet/sdk@1.0.11':
     resolution: {integrity: sha512-qRDH/4yqnRCnk7L/Qd0/LDOKDUKWcFgvf6eRELJkP0OgxIe65i/iXaG+u2lL0mLbTGkiWYk67uAvEerNUv2gzA==}
@@ -2768,9 +2762,7 @@ snapshots:
     optionalDependencies:
       '@noble/hashes': 2.5.1
 
-  '@fontsource/atkinson-hyperlegible-next@5.3.1': {}
-
-  '@fontsource/familjen-grotesk@5.3.1': {}
+  '@fontsource-variable/public-sans@5.3.1': {}
 
   '@hot-wallet/sdk@1.0.11(bufferutil@4.2.0)(near-api-js@5.1.1)(typescript@5.9.3)(utf-8-validate@6.1.0)':
     dependencies:

@@ -8,6 +8,8 @@ export type Session = {
   ready: boolean
   revision: number
   busy: boolean
+  useDemo: () => void
+  useWallet: () => void
   transact: (action: (wallet: Wallet) => Promise<string>) => void
 }
 

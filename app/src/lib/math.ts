@@ -16,6 +16,21 @@ export function payout(amount: bigint, floor: bigint, price: bigint, capBps = 10
   return min(amount * excess / SCALE, amount * capBps / BPS)
 }
 
+// Vault shares use the contract's rounding, including its virtual share offset.
+const VIRTUAL_SHARES = 1000n
+const VIRTUAL_ASSETS = 1n
+export type Pool = { assets: bigint; locked: bigint; shares: bigint }
+
+export const sharesForDeposit = (amount: bigint, pool: Pool) =>
+  amount * (pool.shares + VIRTUAL_SHARES) / (pool.assets + VIRTUAL_ASSETS)
+
+export const assetsForShares = (shares: bigint, pool: Pool) =>
+  shares * (pool.assets - pool.locked + VIRTUAL_ASSETS) / (pool.shares + VIRTUAL_SHARES)
+
+/** The fewest shares that return at least `amount`. */
+export const sharesForWithdrawal = (amount: bigint, pool: Pool) =>
+  ceilDiv(amount * (pool.shares + VIRTUAL_SHARES), pool.assets - pool.locked + VIRTUAL_ASSETS)
+
 // Integer Newton iteration returns the floor of the square root.
 function sqrt(value: bigint) {
   let x = value

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { BPS, UNIT, ceilDiv, payout, premium, rateFromPrice, maxFee } from './math'
+import { BPS, UNIT, ceilDiv, payout, premium, rateFromPrice, maxFee,
+  assetsForShares, sharesForDeposit, sharesForWithdrawal } from './math'
 
 const amount = 1000n * UNIT
 const price = UNIT ** 2n
@@ -19,4 +20,14 @@ test('payout truncates at seven decimals and stops at the cap', () => {
   expect(payout(111n, UNIT, price * 105n / 100n)).toBe(5n)
   expect(payout(amount, 2n * UNIT, price)).toBe(amount / 10n)
   expect(maxFee(100n)).toBe(103n)
+})
+
+test('withdrawing a dollar amount never returns less than asked', () => {
+  const pool = {assets: 199_981_800_000n, locked: 100_000_000n, shares: 200_000_000_000_007n}
+  for (const amount of [1n, 7n, 10_000_000n, 123_456_789n]) {
+    const shares = sharesForWithdrawal(amount, pool)
+    expect(assetsForShares(shares, pool)).toBeGreaterThanOrEqual(amount)
+    expect(assetsForShares(shares - 1n, pool)).toBeLessThan(amount)
+  }
+  expect(sharesForDeposit(10_000_000n, {assets: 0n, locked: 0n, shares: 0n})).toBe(10_000_000_000n)
 })
