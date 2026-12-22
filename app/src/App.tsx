@@ -6,7 +6,7 @@ import { useRead, type Session } from './lib/session'
 import { usd } from './lib/format'
 import { Protect } from './screens/Protect'
 
-const pages = {protect: 'Protect'}
+const pages = {protect: 'Protect', pay: 'Pay someone'}
 export function App() {
   const [hash, navigate] = useState(location.hash)
   const [mode, setMode] = useState<Mode>('live')
@@ -20,12 +20,24 @@ export function App() {
     () => balance(wallet!.address))
 
   useEffect(() => {
-    const change = () => { navigate(location.hash); notify('') }
+    const change = () => {
+      const hash = location.hash
+      navigate(hash)
+      notify('')
+      if (hash.startsWith('#/pay?')) {
+        const code = new URLSearchParams(hash.split('?')[1]).get('currency')
+        if (code && deployments.live.currencies.includes(code)) {
+          setCurrency(code)
+          if (!deployments.replay.currencies.includes(code)) setMode('live')
+        }
+      }
+    }
+    change()
     window.addEventListener('hashchange', change)
     return () => window.removeEventListener('hashchange', change)
   }, [])
   const path = hash.slice(2).split('?')[0]
-  const page = Object.hasOwn(pages, path) ? path : 'protect'
+  const page = Object.hasOwn(pages, path) ? path as keyof typeof pages : 'protect'
   async function run(action: () => Promise<string>) {
     pending(true)
     notify('Waiting for testnet…')
@@ -70,7 +82,7 @@ export function App() {
     </header>
     <main>
       <div className="heading">
-        <h1>What’s my paycheck worth?</h1>
+        <h1>{page === 'protect' ? 'What’s my paycheck worth?' : 'Send a paycheck with a floor'}</h1>
         <div className="switch" aria-label="Rates" role="group">
           {(['live','replay'] as const).map(m => <button key={m} aria-pressed={mode === m}
             disabled={busy} onClick={() => {
@@ -81,7 +93,7 @@ export function App() {
       </div>
       {mode === 'replay' && <p className="banner">Real 2025 rates, one trading day every 10 seconds, looping.</p>}
       <div role="status">{(notice || funds.error) && <p className="banner">{notice || funds.error}</p>}</div>
-      <Protect key={mode} session={session} currency={currency} setCurrency={setCurrency}/>
+      <Protect key={mode+hash} prefill={page === 'pay' ? new URLSearchParams(hash.split('?')[1]) : undefined} session={session} currency={currency} setCurrency={setCurrency}/>
       <footer>
         <span>Stellar testnet. {ready ? 'Test dollars only.' : 'Contracts are not deployed yet. Simulation only.'}</span>
         <span>Demo accounts are throwaway accounts. No real money.</span>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Chart } from '../components/Chart'
 import deployments from '../deployments.json'
-import { contracts } from '../lib/contracts'
+import { contracts, validAccount } from '../lib/contracts'
 import { decimal, exact, local, parse, usd } from '../lib/format'
 import { UNIT, min, max, premium, priceFromRate, rateFromPrice } from '../lib/math'
 import { useRead, type Session } from '../lib/session'
@@ -11,16 +11,18 @@ const currencies: Record<string, [string, bigint]> = {
   BRL: ['Brazilian real', 55000000n], MXN: ['Mexican peso', 190000000n],
   EUR: ['Euro', 9200000n], ARS: ['Argentine peso', 12000000000n],
 }
-type Props = { session: Session; currency: string; setCurrency: (c: string) => void }
+type Props = { prefill?: URLSearchParams; session: Session; currency: string; setCurrency: (c: string) => void }
 
-export function Protect({session, currency, setCurrency}: Props) {
+export function Protect({prefill, session, currency, setCurrency}: Props) {
   const {mode, ready, revision, busy, transact} = session
   const replay = mode === 'replay'
   const api = contracts(mode)
   const config = deployments[mode]
   const days = replay ? [10,20,30] : [7,14,30]
   const [daysOut, choose] = useState(days[1])
-  const [paycheck, edit] = useState('1000')
+  const [paycheck, edit] = useState(prefill?.get('amount') ?? '1000')
+  const [worker, setWorker] = useState(prefill?.get('worker') ?? '')
+  const invalid = !!prefill && !validAccount(worker)
   const [now, tick] = useState(nowSeconds)
   const [target, setTarget] = useState<bigint>()
   const [payday, setPayday] = useState<bigint>()
@@ -48,6 +50,11 @@ export function Protect({session, currency, setCurrency}: Props) {
   return <div className="slip">
     <Chart {...{currency,amount,spot,floor,rate,fee}} setFloor={setTarget} setRate={setPayday}/>
     <section className="controls" aria-label="Paycheck details">
+      {prefill && <label>Worker’s Stellar address
+        <span className="field"><input placeholder="G…" autoComplete="off" value={worker}
+          onChange={e => setWorker(e.target.value.trim())}/></span>
+        {invalid && worker && <small>Enter the full Stellar account address starting with G.</small>}
+      </label>}
       <label>Paycheck in USD
         <span className="field">$<input aria-label="Paycheck in USD" inputMode="decimal" value={paycheck}
           onChange={e => edit(e.target.value)}/><small>USD</small></span>
@@ -76,17 +83,19 @@ export function Protect({session, currency, setCurrency}: Props) {
       </div>
       <div className="summary">
         <div className="row">{quote.data ? 'Fee' : 'Estimated fee'} <b>{price}</b></div>
+        {prefill && <div className="row">Worker gets now <b>{usd(amount - fee)}</b></div>}
         <div className="row">Most Floor pays <b>{usd(quote.data?.max_payout ?? amount/10n)}</b></div>
       </div>
       {(closed || quote.error || feed.error) && <small>{closed ? 'Sales reopen Sunday at 22:00 UTC.' : quote.error || feed.error}</small>}
-      <button className="primary" disabled={!quote.data || busy} onClick={() => transact(async w => {
-        const id = await api.purchase(w, terms, fee)
+      <button className="primary" disabled={!quote.data || busy || invalid} onClick={() => transact(async w => {
+        const id = await api.purchase(w, terms, fee, prefill ? worker : undefined)
+        if (prefill) return 'Paycheck sent with floor #' + id + '.'
         return 'Floor #' + id + ' purchased. Open My floors to track it.'
-      })}>Protect my paycheck for {price}</button>
+      })}>{prefill ? 'Send ' + usd(amount) + ' including ' + price + ' fee' : 'Protect my paycheck for ' + price}</button>
     </section>
     <div className="explanation">
       <b>What if the dollar drops further?</b> Floor pays up to 10% of your paycheck. After that, its value can fall
-      all the way to {local(currency,0n)}. You still paid the fee of {local(currency,fee * spot/UNIT)}, included in “With Floor”.
+      all the way to {local(currency,0n)}. {prefill ? 'The worker pays' : 'You pay'} the fee of {local(currency,fee * spot/UNIT)}, included in “With Floor”.
       {!quote.data && ' The fee estimate assumes 20% volatility and a half-full vault.'}
     </div>
   </div>
