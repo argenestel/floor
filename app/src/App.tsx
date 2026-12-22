@@ -93,12 +93,12 @@ export function App() {
             }}>{m === 'live' ? 'Live rates' : '2025 replay'}</button>)}
         </div>
       </div>
-      {mode === 'replay' && <p className="banner">Real 2025 rates, one trading day every 10 seconds, looping.</p>}
+      {mode === 'replay' && <p className="banner">Real 2025 rates, one trading day every 10 seconds, looping. {!deployments.replay.oracle && 'Replay is not deployed yet. Using a sample rate.'}</p>}
       <div role="status">{(notice || funds.error) && <p className="banner">{notice || funds.error}</p>}</div>
       {page === 'vault' ? <Vault key={mode} session={session}/> : page === 'floors' ? <Floors key={mode+wallet?.address} session={session}/> :
       <Protect key={mode+hash} prefill={page === 'pay' ? new URLSearchParams(hash.split('?')[1]) : undefined} session={session} currency={currency} setCurrency={setCurrency}/>}
       <footer>
-        <span>Stellar testnet. {ready ? 'Test dollars only.' : 'Contracts are not deployed yet. Simulation only.'}</span>
+        <span>Stellar testnet. {ready || page === 'protect' || page === 'pay' ? 'Test dollars only.' : 'Contracts are not deployed yet.'}</span>
         <span>Demo accounts are throwaway accounts. No real money.</span>
       </footer>
     </main>

@@ -152,3 +152,21 @@ footer { margin-top:20px; font-size:.95rem; flex-wrap:wrap }
 .policy > div { flex:1; min-width:min(100%,240px) }
 .policy h2 { margin-bottom:10px }
 .policy .primary { width:140px }
+h1 { text-wrap:balance }
+.field input { width:100% }
+.summary .row, .figures > div { overflow-wrap:anywhere; min-width:0 }
+.controls .primary { margin-top:auto }
+@media(min-width:941px) {
+  .heading { margin:22px 0 26px }
+  .controls { gap:15px }
+  .grid span { font-size:.875rem }
+}
+@media(max-width:600px) {
+  .wallet .demo { font-size:.9rem }
+  .tick:nth-of-type(even) { display:none }
+  .figures { justify-content:flex-start; column-gap:5% }
+  .figures > div:last-child { margin-left:auto }
+}
+@media(prefers-reduced-motion:reduce) {
+  *, *::before, *::after { animation:none !important; transition:none !important }
+}

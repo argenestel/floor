@@ -3,7 +3,7 @@ import { Chart } from '../components/Chart'
 import deployments from '../deployments.json'
 import { contracts, validAccount } from '../lib/contracts'
 import { decimal, exact, local, parse, usd } from '../lib/format'
-import { UNIT, min, max, premium, priceFromRate, rateFromPrice } from '../lib/math'
+import { UNIT, ceilDiv, min, max, premium, priceFromRate, rateFromPrice } from '../lib/math'
 import { useRead, type Session } from '../lib/session'
 import { expiry, nowSeconds, reopens } from '../lib/time'
 
@@ -33,22 +33,25 @@ export function Protect({prefill, session, currency, setCurrency}: Props) {
   const closed = !replay && reopens(now)
   const due = expiry(now, daysOut, config.resolution, replay)
   const refresh = Math.floor(now / config.resolution)
-  const feed = useRead(ready && [mode,currency,refresh,revision].join(), () => api.price(currency))
+  const feed = useRead(!!config.oracle && [mode,currency,refresh,revision].join(), () => api.price(currency))
   const [sample, setSample] = useState(currencies[currency][1])
   useEffect(() => { if (feed.data) setSample(rateFromPrice(feed.data)) }, [feed.data])
   const spot = feed.data ? rateFromPrice(feed.data) : sample
   const amount = parse(paycheck)
-  const floor = min(spot, max(spot * 9n / 10n, target ?? spot * 96n / 100n))
-  const rate = min(spot * 112n / 100n, max(spot * 78n / 100n, payday ?? spot * 91n / 100n))
+  const step = spot < 2n * UNIT ? UNIT / 1000n : spot > 100n * UNIT ? UNIT : UNIT / 100n
+  const snap = (r: bigint) => (r + step / 2n) / step * step
+  const floor = min(spot, max(ceilDiv(spot * 9n,10n), target ?? snap(spot * 96n / 100n)))
+  const rate = min(spot * 112n / 100n, max(spot * 78n / 100n, payday ?? snap(spot * 91n / 100n)))
   const terms = {amount, currency, floor, expiry: due}
   const quote = useRead(ready && !closed && amount > 0n && !!feed.data &&
     [mode, currency, floor, amount, due, revision, refresh].join(), () => api.quote(terms), 280)
-  const estimate = premium(amount, floor, feed.data ?? priceFromRate(spot), BigInt(daysOut), 360n, 2000n, 1000n, 5000n)
+  const estimate = premium(amount, floor, feed.data ?? priceFromRate(spot),
+    BigInt(daysOut), 360n, 2000n, 1000n, 5000n)
   const fee = quote.data?.premium ?? estimate
-  const delta = spot / 100n
+  const delta = snap(spot / 100n)
   const price = quote.data ? '$' + exact(fee) : usd(fee)
   return <div className="slip">
-    <Chart {...{currency,amount,spot,floor,rate,fee}} setFloor={setTarget} setRate={setPayday}/>
+    <Chart {...{currency,amount,spot,floor,rate,fee,step}} setFloor={setTarget} setRate={setPayday}/>
     <section className="controls" aria-label="Paycheck details">
       {prefill && <label>Worker’s Stellar address
         <span className="field"><input placeholder="G…" autoComplete="off" value={worker}
@@ -60,7 +63,7 @@ export function Protect({prefill, session, currency, setCurrency}: Props) {
           onChange={e => edit(e.target.value)}/><small>USD</small></span>
       </label>
       {!amount && <small>Enter a positive amount with up to seven decimal places.</small>}
-      <label>I spend in
+      <label>{prefill ? 'Worker spends in' : 'I spend in'}
         <span className="field currency">
           <span className="flag" aria-hidden="true">{{BRL:'🇧🇷',MXN:'🇲🇽',EUR:'🇪🇺',ARS:'🇦🇷'}[currency]}</span>
           <select value={currency} onChange={e => {
@@ -69,9 +72,9 @@ export function Protect({prefill, session, currency, setCurrency}: Props) {
         </span>
       </label>
       <div>
-        <div className="row"><span>My floor</span><small>{feed.data ? 'Current' : 'Sample'} rate {decimal(spot,3)}</small></div>
+        <div className="row"><span>{prefill ? 'Worker’s floor' : 'My floor'}</span><small>{feed.data ? replay ? 'Replay' : 'Latest' : 'Sample'} rate {decimal(spot,3)}</small></div>
         <div className="field stepper">
-          <button aria-label="Lower floor" disabled={floor <= spot * 9n / 10n} onClick={() => setTarget(floor-delta)}>−</button>
+          <button aria-label="Lower floor" disabled={floor <= ceilDiv(spot * 9n,10n)} onClick={() => setTarget(floor-delta)}>−</button>
           <strong>{decimal(floor,spot < UNIT ? 4 : 3)} <small>{currency} per $1</small></strong>
           <button aria-label="Raise floor" disabled={floor >= spot} onClick={() => setTarget(floor+delta)}>+</button>
         </div>
@@ -86,7 +89,8 @@ export function Protect({prefill, session, currency, setCurrency}: Props) {
         {prefill && <div className="row">Worker gets now <b>{usd(amount - fee)}</b></div>}
         <div className="row">Most Floor pays <b>{usd(quote.data?.max_payout ?? amount/10n)}</b></div>
       </div>
-      {(closed || quote.error || feed.error) && <small>{closed ? 'Sales reopen Sunday at 22:00 UTC.' : quote.error || feed.error}</small>}
+      {(closed || quote.error || feed.error) && <small>{closed ? 'Sales reopen Sunday at 22:00 UTC.' : quote.error || 'Rate unavailable. Using a sample.'}</small>}
+      {!ready && <small>Contracts are not deployed yet.</small>}
       <button className="primary" disabled={!quote.data || busy || invalid} onClick={() => transact(async w => {
         const id = await api.purchase(w, terms, fee, prefill ? worker : undefined)
         if (prefill) return 'Paycheck sent with floor #' + id + '.'
@@ -94,8 +98,9 @@ export function Protect({prefill, session, currency, setCurrency}: Props) {
       })}>{prefill ? 'Send ' + usd(amount) + ' including ' + price + ' fee' : 'Protect my paycheck for ' + price}</button>
     </section>
     <div className="explanation">
-      <b>What if the dollar drops further?</b> Floor pays up to 10% of your paycheck. After that, its value can fall
-      all the way to {local(currency,0n)}. {prefill ? 'The worker pays' : 'You pay'} the fee of {local(currency,fee * spot/UNIT)}, included in “With Floor”.
+      <b>What if the dollar keeps falling?</b> Floor pays up to 10% of the paycheck.
+      In the worst case, the paycheck and payout together could be worth nearly {local(currency,0n)}.
+      “With Floor” subtracts the {local(currency,fee * spot/UNIT)} fee at the starting rate.
       {!quote.data && ' The fee estimate assumes 20% volatility and a half-full vault.'}
     </div>
   </div>
