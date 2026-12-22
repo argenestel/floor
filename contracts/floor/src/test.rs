@@ -284,6 +284,34 @@ fn paying_someone_attaches_a_floor_to_their_paycheck() {
     s.assert_solvent();
 }
 
+/// Wallets sign what a simulation saw, a few seconds before the transaction lands.
+#[test]
+fn what_the_payer_signs_does_not_change_with_time() {
+    let s = setup();
+    let week = NOW + 7 * DAY;
+    let signed_at = |now: u64, attach_to_paycheck: bool| {
+        s.env.ledger().set_timestamp(now);
+        let args = (&s.worker, &s.lender, &BRL, 1_000 * USD, rate(582), 90 * USD);
+        let (payer, other, currency, amount, floor_rate, limit) = args;
+        let id = if attach_to_paycheck {
+            s.floor
+                .pay(payer, other, currency, &amount, &floor_rate, &week, &limit)
+        } else {
+            s.floor
+                .buy(payer, other, currency, &amount, &floor_rate, &week, &limit)
+        };
+        let auths = s.env.auths();
+        (auths, s.floor.policy(&id).premium)
+    };
+    for attach_to_paycheck in [false, true] {
+        let (before, premium_before) = signed_at(NOW, attach_to_paycheck);
+        let (after, premium_after) = signed_at(NOW + 60, attach_to_paycheck);
+        assert_ne!(premium_before, premium_after);
+        assert_eq!(before, after);
+    }
+    s.assert_solvent();
+}
+
 #[test]
 fn rejects_bad_orders() {
     let s = setup();

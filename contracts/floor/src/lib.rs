@@ -100,6 +100,9 @@ impl Floor {
     }
 
     /// Buy a floor for `beneficiary`. The payer pays the premium and gets any refund.
+    ///
+    /// The vault takes `max_premium`, or the maximum payout if that is lower, and returns what is
+    /// left at once. The premium changes every second, so the payer could not sign for it exactly.
     #[allow(clippy::too_many_arguments)]
     pub fn buy(
         env: Env,
@@ -118,8 +121,15 @@ impl Floor {
             floor_rate,
             expiry,
         };
-        let (id, _) = open(&env, &payer, &beneficiary, &payer, order, max_premium)?;
-        Ok(id)
+        let policy = open(&env, &beneficiary, &payer, order, max_premium)?;
+        collect(
+            &env,
+            &payer,
+            max_premium.min(policy.max_payout),
+            policy.premium,
+            &payer,
+        );
+        Ok(policy.id)
     }
 
     /// Send a paycheck with a floor attached. The worker gets `amount` less the premium now, and a
@@ -142,9 +152,9 @@ impl Floor {
             floor_rate,
             expiry,
         };
-        let (id, premium) = open(&env, &payer, &worker, &worker, order, max_premium)?;
-        token(&env).transfer(&payer, &worker, &(amount - premium));
-        Ok(id)
+        let policy = open(&env, &worker, &worker, order, max_premium)?;
+        collect(&env, &payer, amount, policy.premium, &worker);
+        Ok(policy.id)
     }
 
     /// Record the settlement price for a payday. Anyone can call it, and the first record is final.
@@ -413,15 +423,26 @@ fn price_order(env: &Env, order: &Order) -> Result<Quote, Error> {
     })
 }
 
-/// Price and record a floor, and take the premium from the payer. Returns its id and premium.
+/// Take `gross` from the payer, keep the premium and pass on the rest.
+///
+/// The payer signs for the transfer into the vault, so `gross` must not depend on the current time.
+fn collect(env: &Env, payer: &Address, gross: i128, premium: i128, rest_to: &Address) {
+    let token = token(env);
+    let vault = env.current_contract_address();
+    token.transfer(payer, &vault, &gross);
+    if gross > premium {
+        token.transfer(&vault, rest_to, &(gross - premium));
+    }
+}
+
+/// Price and record a floor. The caller collects the premium.
 fn open(
     env: &Env,
-    payer: &Address,
     beneficiary: &Address,
     refund_to: &Address,
     order: Order,
     max_premium: i128,
-) -> Result<(u64, i128), Error> {
+) -> Result<Policy, Error> {
     let quote = price_order(env, &order)?;
     if quote.premium > max_premium {
         return Err(Error::PremiumTooHigh);
@@ -434,24 +455,21 @@ fn open(
     storage::set_vault(env, &vault);
     let locked = storage::locked(env, &order.currency) + quote.max_payout;
     storage::set_locked(env, &order.currency, locked);
-    storage::add_policy(
-        env,
-        &Policy {
-            id,
-            beneficiary: beneficiary.clone(),
-            refund_to: refund_to.clone(),
-            currency: order.currency.clone(),
-            amount: order.amount,
-            floor_rate: order.floor_rate,
-            premium: quote.premium,
-            max_payout: quote.max_payout,
-            bought_at: env.ledger().timestamp(),
-            expiry: order.expiry,
-            status: Status::Open,
-            payout: 0,
-        },
-    );
-    token(env).transfer(payer, env.current_contract_address(), &quote.premium);
+    let policy = Policy {
+        id,
+        beneficiary: beneficiary.clone(),
+        refund_to: refund_to.clone(),
+        currency: order.currency.clone(),
+        amount: order.amount,
+        floor_rate: order.floor_rate,
+        premium: quote.premium,
+        max_payout: quote.max_payout,
+        bought_at: env.ledger().timestamp(),
+        expiry: order.expiry,
+        status: Status::Open,
+        payout: 0,
+    };
+    storage::add_policy(env, &policy);
     events::Bought {
         beneficiary: beneficiary.clone(),
         currency: order.currency,
@@ -463,7 +481,7 @@ fn open(
         expiry: order.expiry,
     }
     .publish(env);
-    Ok((id, quote.premium))
+    Ok(policy)
 }
 
 /// An open floor whose payday has passed.

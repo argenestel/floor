@@ -69,7 +69,8 @@ function cli(args, { transaction = false, optional = false } = {}) {
     if (optional) return null;
     if (args[1] === "fund" && /already (?:exists|funded)/i.test(logs)) return;
     const reason = logs.match(/Error\(Contract, #\d+\)/)?.[0]
-      ?? logs.match(/transaction submission failed: \w+/)?.[0] ?? `exit ${result.status}`;
+      ?? logs.match(/Trapped|ResourceLimitExceeded|InsufficientRefundableFee|EntryArchived|Tx[A-Z]\w+/)?.[0]
+      ?? `exit ${result.status}`;
     throw new Error(`stellar ${label} failed (${reason})`);
   }
   return result.stdout.trim();
@@ -124,14 +125,15 @@ function invoke(id, fn, args, transaction) {
     typeof value === "number" && !Number.isSafeInteger(value) ? context.source : value);
 }
 
-/** Pay rent so that a contract and its code live for at least `days` more days. */
-export function extend(id, days) {
+/** Pay rent so that contracts and their code live for at least `days` more days. */
+export function extend(ids, days) {
   const ledgers = String(days * 17_280);
   const args = ["contract", "extend", ...source, "--ledgers-to-extend", ledgers, "--ttl-ledger-only"];
-  const hash = cli(["contract", "info", "hash", "--id", contractId(id), "--network", "testnet"]);
-  if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("Unexpected contract code hash");
-  cli([...args, "--id", id], { transaction: true });
-  cli([...args, "--wasm-hash", hash], { transaction: true });
+  const hashes = ids.map(id =>
+    cli(["contract", "info", "hash", "--id", contractId(id), ...networkArgs]));
+  for (const id of ids) cli([...args, "--id", id], { transaction: true });
+  // Contracts can share code, and its rent only needs paying once.
+  for (const hash of new Set(hashes)) cli([...args, "--wasm-hash", hash], { transaction: true });
 }
 
 export const read = (id, fn, args = {}) => invoke(id, fn, args, false);

@@ -34,7 +34,7 @@ export function Chart({currency, amount, spot, floor, rate, fee, step, setFloor,
   function slider(isFloor: boolean) {
     const value = isFloor ? floor : rate
     const start = isFloor ? ceilDiv(spot * 9n,10n) : low
-    const end = isFloor ? spot : high
+    const end = isFloor ? spot * 99n / 100n : high
     const change = (n: bigint) => (isFloor ? setFloor : setRate)(min(end, max(start, n)))
     function move(e: PointerEvent) {
       const rect = plot.current!.getBoundingClientRect()

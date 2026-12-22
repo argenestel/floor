@@ -9,7 +9,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "test": "vitest run",
-    "test:ui": "node smoke.mjs"
+    "test:ui": "node smoke.mjs",
+    "test:testnet": "node testnet.mjs"
   },
   "dependencies": {
     "@creit.tech/stellar-wallets-kit": "2.8.0",

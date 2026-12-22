@@ -36,13 +36,15 @@ function buy() {
   // Retry only a stale quote or a definite contract rejection, never an ambiguous send.
   for (let attempt = 0; attempt < 3; attempt++) {
     const now = latest();
-    const floor_rate = scale / priceAt(now);
+    // Just under the current rate, so a small move before inclusion does not void the order.
+    const spot_rate = scale / priceAt(now);
+    const floor_rate = spot_rate * 98n / 100n;
     const expiry = now + 10n * step;
     const order = { currency, amount, floor_rate, expiry };
     try {
       const quote = read(vault, "quote", order);
       if (BigInt(quote.price) !== priceAt(now)) continue;
-      assert.equal(BigInt(quote.spot_rate), floor_rate);
+      assert.equal(BigInt(quote.spot_rate), spot_rate);
       assert.equal(BigInt(quote.max_payout), cap);
       const max_premium = BigInt(quote.premium);
       assert(max_premium > 0n && max_premium <= cap);

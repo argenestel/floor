@@ -11,8 +11,9 @@ export const priceFromRate = (rate: bigint) => PRICE * UNIT / rate
 export const maxFee = (fee: bigint) => fee * 103n / 100n
 
 export function payout(amount: bigint, floor: bigint, price: bigint, capBps = 1000n) {
-  const excess = max(0n, floor * price - UNIT * PRICE)
-  return min(amount * excess / (UNIT * PRICE), amount * capBps / BPS)
+  // The contract keeps nine decimals of the shortfall before applying it to the amount.
+  const excess = max(0n, floor * price - UNIT * PRICE) * SCALE / (UNIT * PRICE)
+  return min(amount * excess / SCALE, amount * capBps / BPS)
 }
 
 // Integer Newton iteration returns the floor of the square root.

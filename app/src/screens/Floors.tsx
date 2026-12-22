@@ -6,6 +6,9 @@ import { min, payout } from '../lib/math'
 import { useRead, type Session } from '../lib/session'
 import { nowSeconds } from '../lib/time'
 
+// The ledger clock runs a few seconds behind, and settling before it reaches payday fails.
+const LEDGER_LAG = 10
+
 function countdown(seconds: number) {
   const d = Math.floor(seconds / 86400)
   const time = new Date(seconds * 1000).toISOString().slice(11,19)
@@ -50,11 +53,12 @@ export function Floors({session}: {session: Session}) {
             <a href={'https://stellar.expert/explorer/testnet/contract/' + config.vault}
               target="_blank" rel="noreferrer">View vault on Stellar Expert</a>
           </div>
-          <div>{p.status === 0 && <b>{left > 0 ? 'Payday in ' + countdown(left) : 'Ready to settle'}</b>}
+          <div>{p.status === 0 && <b>{left > 0 ? 'Payday in ' + countdown(left)
+            : left > -LEDGER_LAG ? 'Payday. Recording the final rate…' : 'Ready to settle'}</b>}
             <p>{new Date(Number(p.expiry)*1000).toLocaleString()}</p>
             <p>{result(p)}</p>
           </div>
-          {p.status === 0 && left <= 0 && <button className="primary" disabled={busy}
+          {p.status === 0 && left <= -LEDGER_LAG && <button className="primary" disabled={busy}
             onClick={() => transact(async w => 'Floor #' + p.id + ' paid $' + exact(await api.settle(w,p.id)) + '.')}>Settle</button>}
         </article>
       })}

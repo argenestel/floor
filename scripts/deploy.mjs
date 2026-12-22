@@ -1,5 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { build, deploy, deploymentsFile, fundDeployer, options, send } from "./stellar.mjs";
+import {
+  build, deploy, deployments, deploymentsFile, fundDeployer, options, send,
+} from "./stellar.mjs";
 
 const liveOracle = "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W";
 const step = 10;
@@ -37,13 +39,17 @@ function replaySeries() {
   }));
 }
 
-options("node scripts/deploy.mjs");
+const { "vaults-only": vaultsOnly } = options("node scripts/deploy.mjs [--vaults-only]", {
+  "vaults-only": { type: "boolean" },
+});
+// Read this first, so a missing deployment fails before anything is sent.
+const existing = vaultsOnly ? deployments() : null;
 const series = replaySeries();
 build();
 const admin = fundDeployer();
 console.log("Deployer", admin);
-const token = deploy("test_dollar");
-const replayOracle = deploy("replay_oracle", {
+const token = existing?.token ?? deploy("test_dollar");
+const replayOracle = existing?.replay.oracle ?? deploy("replay_oracle", {
   start: Math.floor(Date.now() / 1000), step, series,
 });
 

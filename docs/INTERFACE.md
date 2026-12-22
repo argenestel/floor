@@ -73,6 +73,9 @@ set_paused(paused: bool)
 set_currency(currency: Symbol, config: CurrencyConfig)
 ```
 
+`buy` takes `max_premium` (or the maximum payout, if lower) and returns the unused part in the same transaction. The
+premium changes every second, so a payer cannot sign for the exact figure.
+
 `pay` sends a paycheck with the floor attached: the worker gets `amount - premium` at once, plus a floor on `amount`.
 
 `expiry` must be a multiple of the oracle's `resolution()` (300 live, 10 replay).

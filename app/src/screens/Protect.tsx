@@ -40,7 +40,9 @@ export function Protect({prefill, session, currency, setCurrency}: Props) {
   const amount = parse(paycheck)
   const step = spot < 2n * UNIT ? UNIT / 1000n : spot > 100n * UNIT ? UNIT : UNIT / 100n
   const snap = (r: bigint) => (r + step / 2n) / step * step
-  const floor = min(spot, max(ceilDiv(spot * 9n,10n), target ?? snap(spot * 96n / 100n)))
+  // Leave room for the rate to move before the purchase lands.
+  const highest = spot * 99n / 100n
+  const floor = min(highest, max(ceilDiv(spot * 9n,10n), target ?? snap(spot * 96n / 100n)))
   const rate = min(spot * 112n / 100n, max(spot * 78n / 100n, payday ?? snap(spot * 91n / 100n)))
   const terms = {amount, currency, floor, expiry: due}
   const quote = useRead(ready && !closed && amount > 0n && !!feed.data &&
@@ -76,7 +78,7 @@ export function Protect({prefill, session, currency, setCurrency}: Props) {
         <div className="field stepper">
           <button aria-label="Lower floor" disabled={floor <= ceilDiv(spot * 9n,10n)} onClick={() => setTarget(floor-delta)}>−</button>
           <strong>{decimal(floor,spot < UNIT ? 4 : 3)} <small>{currency} per $1</small></strong>
-          <button aria-label="Raise floor" disabled={floor >= spot} onClick={() => setTarget(floor+delta)}>+</button>
+          <button aria-label="Raise floor" disabled={floor >= highest} onClick={() => setTarget(floor+delta)}>+</button>
         </div>
       </div>
       <div>
@@ -99,7 +101,7 @@ export function Protect({prefill, session, currency, setCurrency}: Props) {
     </section>
     <div className="explanation">
       <b>What if the dollar keeps falling?</b> Floor pays up to 10% of the paycheck.
-      In the worst case, the paycheck and payout together could be worth nearly {local(currency,0n)}.
+      Below {decimal(floor * 10n / 11n, spot < UNIT ? 4 : 3)} {currency} per $1 you keep that {usd(amount / 10n)}, but the rest loses value again.
       “With Floor” subtracts the {local(currency,fee * spot/UNIT)} fee at the starting rate.
       {!quote.data && ' The fee estimate assumes 20% volatility and a half-full vault.'}
     </div>

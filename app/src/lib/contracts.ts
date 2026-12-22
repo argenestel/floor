@@ -19,7 +19,7 @@ export type Terms = { currency: string; amount: bigint; floor: bigint; expiry: n
 
 const errors = [
   '', 'This vault needs a configuration update.', 'Enter a positive amount.',
-  'Choose a currency supported by this vault.', 'Choose a floor between 90% and 100% of today’s rate.',
+  'Choose a currency supported by this vault.', 'The rate moved. Choose a floor between 90% and 100% of the latest rate.',
   'Choose a new payday.', 'Sales reopen Sunday at 22:00 UTC.',
   'The rate is out of date. Wait for the next update.', 'No rate is available yet. Try again shortly.',
   'The fee rose. Review the new price and try again.', 'The vault is full. Try a smaller paycheck.',
