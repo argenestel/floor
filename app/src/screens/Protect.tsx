@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Chart } from '../components/Chart'
 import deployments from '../deployments.json'
 import { contracts, validAccount } from '../lib/contracts'
-import { decimal, exact, local, parse, usd } from '../lib/format'
+import { decimal, local, parse, usd } from '../lib/format'
 import { UNIT, ceilDiv, min, max, premium, priceFromRate, rateFromPrice } from '../lib/math'
 import { useRead, type Session } from '../lib/session'
 import { expiry, nowSeconds, reopens } from '../lib/time'
@@ -51,7 +51,8 @@ export function Protect({prefill, session, currency, setCurrency}: Props) {
     BigInt(daysOut), 360n, 2000n, 1000n, 5000n)
   const fee = quote.data?.premium ?? estimate
   const delta = snap(spot / 100n)
-  const price = quote.data ? '$' + exact(fee) : usd(fee)
+  const CENT = UNIT / 100n
+  const price = usd(ceilDiv(fee, CENT) * CENT)
   return <div className="slip">
     <Chart {...{currency,amount,spot,floor,rate,fee,step}} setFloor={setTarget} setRate={setPayday}/>
     <section className="controls" aria-label="Paycheck details">
