@@ -1,4 +1,5 @@
 // Buys and settles a floor on testnet through the real app, with a throwaway demo account.
+// Tests the local build, or a deployed site if BASE is set.
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { chromium } from '@playwright/test'
@@ -6,7 +7,7 @@ import { preview } from 'vite'
 
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, {recursive: true})
-const server = await preview({preview: {host: '127.0.0.1', port: 0}})
+const server = process.env.BASE ? undefined : await preview({preview: {host: '127.0.0.1', port: 0}})
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM})
 try {
   const page = await browser.newPage({viewport: {width: 1440, height: 1000}})
@@ -15,7 +16,7 @@ try {
   const shot = name => shots && page.screenshot({path: `${shots}/${name}.png`, fullPage: true})
   const status = page.getByRole('status')
 
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(process.env.BASE ?? server.resolvedUrls.local[0])
   await page.locator('.summary').getByText(/^Fee/).waitFor({timeout: 20_000})
   await shot('live')
   await page.getByRole('button', {name: 'Try with a demo account'}).click()
@@ -56,5 +57,5 @@ try {
   console.log('Bought and settled a floor through the app.')
 } finally {
   await browser.close()
-  await server.close()
+  await server?.close()
 }

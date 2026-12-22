@@ -9,6 +9,8 @@ difference in dollars, up to 10% of the paycheck. If the rate is above it, you k
 For example, you protect a $2,000 paycheck at 5.50 BRL per dollar and the rate drops to 5.20. The contract pays about
 $115, so you can still buy 11,000 BRL, less the fee.
 
+**Try it: https://floor-stellar.vercel.app**
+
 Built for Stellar Hacks: Full Orbit (December 2026). **Stellar testnet only, unaudited, test money only.**
 
 ## What is different
@@ -23,13 +25,13 @@ one-off fee.
 
 ## How to run
 
-You need Node 22 and pnpm. The contracts are already deployed, so there is nothing to configure:
+Use the [live app](https://floor-stellar.vercel.app), or run it yourself with Node 22 and pnpm. The contracts are already deployed, so there is nothing to configure:
 
 ```sh
 cd app && pnpm install && pnpm dev
 ```
 
-Open the address it prints, then:
+Open the live app or the address it prints, then:
 
 1. Choose **Try with a demo account**. It creates a throwaway testnet account with 5,000 test dollars.
 2. Switch to **2025 replay** and choose **10 days**. Ten trading days pass in 100 seconds.
