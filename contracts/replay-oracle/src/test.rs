@@ -8,7 +8,8 @@ const STEP: u32 = 10;
 
 fn setup(env: &Env) -> ReplayOracleClient<'_> {
     env.ledger().set_timestamp(START);
-    let series = map![env, (symbol_short!("BRL"), vec![env, 100i128, 110, 120])];
+    let series: Map<Symbol, Vec<i128>> =
+        map![env, (symbol_short!("BRL"), vec![env, 100i128, 110, 120])];
     let id = env.register(ReplayOracle, (START, STEP, series));
     ReplayOracleClient::new(env, &id)
 }
@@ -61,7 +62,7 @@ fn unknown_assets_have_no_price() {
 #[should_panic(expected = "Error(Contract, #2)")]
 fn rejects_a_price_of_zero() {
     let env = Env::default();
-    let series = map![&env, (symbol_short!("BRL"), vec![&env, 100i128, 0])];
+    let series: Map<Symbol, Vec<i128>> = map![&env, (symbol_short!("BRL"), vec![&env, 100i128, 0])];
     env.register(ReplayOracle, (START, STEP, series));
 }
 
@@ -69,6 +70,6 @@ fn rejects_a_price_of_zero() {
 #[should_panic(expected = "Error(Contract, #1)")]
 fn rejects_an_empty_series() {
     let env = Env::default();
-    let series = map![&env, (symbol_short!("BRL"), vec![&env])];
+    let series: Map<Symbol, Vec<i128>> = map![&env, (symbol_short!("BRL"), vec![&env])];
     env.register(ReplayOracle, (START, STEP, series));
 }
