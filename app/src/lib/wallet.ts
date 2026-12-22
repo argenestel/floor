@@ -9,16 +9,29 @@ export type Wallet = {
   disconnect?(): Promise<void>
 }
 
+const key = 'floor.testnet.demo'
+const signedIn = key + '.signedin'
+
+function demoWallet(pair: Keypair): Wallet {
+  return {
+    address: pair.publicKey(), demo: true,
+    async sign(tx) { tx.sign(pair); return tx },
+    async disconnect() { localStorage.removeItem(signedIn) },
+  }
+}
+
+/** The demo account from the last visit, unless the visitor signed out. */
+export function restoreDemo() {
+  const saved = localStorage.getItem(key)
+  return saved && localStorage.getItem(signedIn) ? demoWallet(Keypair.fromSecret(saved)) : undefined
+}
+
 export async function demoAccount(): Promise<Wallet> {
-  const key = 'floor.testnet.demo'
   const saved = localStorage.getItem(key)
   const pair = saved ? Keypair.fromSecret(saved) : Keypair.random()
   const address = pair.publicKey()
   localStorage.setItem(key, pair.secret())
-  const wallet: Wallet = {
-    address, demo: true,
-    async sign(tx) { tx.sign(pair); return tx },
-  }
+  const wallet = demoWallet(pair)
   if (saved) {
     try { await server.getAccount(address) }
     catch { await server.requestAirdrop(address) }
@@ -28,8 +41,12 @@ export async function demoAccount(): Promise<Wallet> {
     await faucet(wallet)
     localStorage.setItem(funded, address)
   }
+  localStorage.setItem(signedIn, '1')
   return wallet
 }
+
+/** Somewhere to send a test paycheck when you don't know anyone's address. */
+export const sampleWorker = () => Keypair.random().publicKey()
 
 async function loadKit() {
   const [{StellarWalletsKit, Networks}, {VarialModule}, {xBullModule}] = await Promise.all([

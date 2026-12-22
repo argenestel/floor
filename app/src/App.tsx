@@ -3,16 +3,16 @@ import deployments from './deployments.json'
 import { balance, faucet, message, type Mode } from './lib/contracts'
 import { usd } from './lib/format'
 import { useRead, type Session } from './lib/session'
-import { connect, demoAccount, type Wallet } from './lib/wallet'
+import { connect, demoAccount, restoreDemo, type Wallet } from './lib/wallet'
 import { Floors } from './screens/Floors'
-import { Protect } from './screens/Protect'
+import { Protect, type Draft } from './screens/Protect'
 import { Vault } from './screens/Vault'
 
 const pages = {
   protect: {link: 'Protect', title: 'Protect your dollar paycheck from a falling dollar',
     intro: 'For people paid in dollars who spend in another currency. Pay a small fee today. If the dollar is below your floor on payday, Floor pays you the difference, up to 10% of the paycheck.'},
   pay: {link: 'Pay someone', title: 'Pay someone in dollars, with a floor',
-    intro: 'The worker gets the money now. The fee comes out of the paycheck, and any payout on payday goes to them.'},
+    intro: 'The worker gets the money right away, minus the fee. If the dollar is below the floor on the date you choose, Floor pays them the difference.'},
   floors: {link: 'My floors', title: 'My floors', intro: ''},
   vault: {link: 'Vault', title: 'Fund the payouts',
     intro: 'The vault is the pool of money behind every floor. Depositors collect the fees and cover the payouts.'},
@@ -23,11 +23,16 @@ const modes: Record<Mode, {label: string; about: string}> = {
   replay: {label: 'Fast demo', about: 'Real 2025 rates, one trading day every 10 seconds. Paydays are minutes away. Test dollars only.'},
 }
 
+// How far under the rate the floor starts, in percent. At 4% a 10-day demo floor almost never pays. At 1% about a third do.
+const START_BELOW: Record<Mode, number> = {live: 4, replay: 1}
+
 export function App() {
   const [hash, setHash] = useState(location.hash)
-  const [mode, setMode] = useState<Mode>('live')
+  const [mode, setMode] = useState<Mode>(() => localStorage.getItem('floor.mode') === 'replay' ? 'replay' : 'live')
   const [currency, setCurrency] = useState('BRL')
-  const [wallet, setWallet] = useState<Wallet>()
+  // Kept here so that changing page or rates doesn't erase what someone typed.
+  const [draft, setDraft] = useState<Draft>({paycheck: '1000', worker: '', below: START_BELOW[mode]})
+  const [wallet, setWallet] = useState<Wallet | undefined>(restoreDemo)
   const [revision, refresh] = useState(0)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<{text: string; failed?: boolean}>()
@@ -40,7 +45,9 @@ export function App() {
       setHash(hash)
       scrollTo(0, 0)
       if (!hash.startsWith('#/pay?')) return
-      const code = new URLSearchParams(hash.split('?')[1]).get('currency')
+      const link = new URLSearchParams(hash.split('?')[1])
+      setDraft(d => ({...d, paycheck: link.get('amount') ?? d.paycheck, worker: link.get('worker') ?? d.worker}))
+      const code = link.get('currency')
       if (code && deployments.live.currencies.includes(code)) {
         setCurrency(code)
         if (!deployments.replay.currencies.includes(code)) setMode('live')
@@ -55,8 +62,18 @@ export function App() {
 
   function switchMode(next: Mode) {
     setMode(next)
+    if (next !== mode) setDraft(d => ({...d, below: START_BELOW[next]}))
+    localStorage.setItem('floor.mode', next)
     if (!deployments[next].currencies.includes(currency)) setCurrency('BRL')
   }
+  useEffect(() => { document.title = pages[page].title + ' | Floor' }, [page])
+  // Success messages leave on their own. Errors stay until they've been read.
+  useEffect(() => {
+    if (!notice || notice.failed || busy) return
+    const timer = setTimeout(() => setNotice(undefined), 8000)
+    return () => clearTimeout(timer)
+  }, [notice, busy])
+
   async function run(working: string, action: () => Promise<string>) {
     setBusy(true)
     setNotice({text: working})
@@ -67,10 +84,11 @@ export function App() {
     finally { setBusy(false); refresh(n => n + 1) }
   }
   const session: Session = {
-    mode, wallet, revision, busy, ready,
+    mode, wallet, revision, busy, ready, funds: funds.data,
     useDemo: () => run('Creating your demo account. This takes about 15 seconds.', async () => {
+      switchMode('replay')
       setWallet(await demoAccount())
-      return 'Your demo account is ready. It’s saved in this browser and holds test dollars only.'
+      return 'Your demo account is ready, with test dollars only.'
     }),
     useWallet: () => run('Waiting for your wallet…', async () => { setWallet(await connect()); return '' }),
     transact: action => run('Confirming on Stellar. This takes about 10 seconds.', () => action(wallet!)),
@@ -96,8 +114,7 @@ export function App() {
           <button className="link" disabled={busy} onClick={() => run('Signing out…', async () => {
             await wallet.disconnect?.(); setWallet(undefined); return ''
           })}>Sign out</button>
-        </> : <button className="primary" disabled={busy}
-            onClick={() => { switchMode('replay'); session.useDemo() }}>Try the demo</button>}
+        </> : <button className="primary" disabled={busy} onClick={session.useDemo}>Try the demo</button>}
       </div>
     </header>
     <main>
@@ -113,15 +130,15 @@ export function App() {
         <p>{modes[mode].about}</p>
       </div>
       {page === 'vault' ? <Vault key={mode} session={session}/>
-        : page === 'floors' ? <Floors key={mode + wallet?.address} session={session}/>
-        : <Protect key={mode + hash} session={session} currency={currency} setCurrency={setCurrency}
-            prefill={page === 'pay' ? new URLSearchParams(hash.split('?')[1]) : undefined}/>}
+        : page === 'floors' ? <Floors key={mode + wallet?.address} session={session} switchMode={switchMode}/>
+        : <Protect key={mode + page} paying={page === 'pay'} {...{session, draft, currency, setCurrency}}
+            edit={change => setDraft(d => ({...d, ...change}))}/>}
     </main>
     <footer>Floor runs on the Stellar test network with test dollars. No real money is involved. <a
       href="https://github.com/argenestel/floor">Source code</a></footer>
-    <div role="status" className={'toast' + (notice?.failed ? ' failed' : '')}>{notice && <>
+    <div role="status">{notice && <div className={'toast' + (notice.failed ? ' failed' : '')}>
       <p>{notice.text}</p>
       {!busy && <button className="link" onClick={() => setNotice(undefined)}>Dismiss</button>}
-    </>}</div>
+    </div>}</div>
   </>
 }

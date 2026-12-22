@@ -5,6 +5,8 @@ import { message, type Mode } from './contracts'
 export type Session = {
   wallet?: Wallet
   mode: Mode
+  /** Test dollars in the wallet, once known. */
+  funds?: bigint
   ready: boolean
   revision: number
   busy: boolean

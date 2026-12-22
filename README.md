@@ -33,9 +33,9 @@ cd app && pnpm install && pnpm dev
 
 Open the live app or the address it prints, then:
 
-1. Choose **Try with a demo account**. It creates a throwaway testnet account with 5,000 test dollars.
-2. Switch to **Fast demo** and choose **10 days**. It replays real 2025 rates, so ten trading days pass in 100 seconds.
-3. Choose **Protect my paycheck**. **My floors** opens with a countdown. After payday, choose **Settle now**.
+1. Choose **Try the demo**. It creates a throwaway testnet account with 5,000 test dollars.
+2. That also turns on **Fast demo**, which replays real 2025 rates: ten trading days pass in 100 seconds.
+3. Choose **Protect my $1,000**. **My floors** opens with a countdown. After payday, choose **Get my result**.
 
 Whether it pays depends on where the replay is. The dollar falls for most of the loop, but not every day.
 

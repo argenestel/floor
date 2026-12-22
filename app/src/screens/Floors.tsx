@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Connect } from '../components/Connect'
 import deployments from '../deployments.json'
-import { contracts, type Policy } from '../lib/contracts'
+import { contracts, type Mode, type Policy } from '../lib/contracts'
 import { formatRate, plural } from '../lib/currencies'
 import { dollars, usd } from '../lib/format'
 import { min, payout, rateFromPrice } from '../lib/math'
@@ -11,6 +11,8 @@ import { nowSeconds } from '../lib/time'
 // The ledger clock runs a few seconds behind, and settling before it reaches payday fails.
 const LEDGER_LAG = 10
 const PAGE = 20
+// Our own test: a $100 floor on the demo vault that paid $0.63.
+const PAID_EXAMPLE = 'https://stellar.expert/explorer/testnet/tx/2bb91b9645bc8f170e693390bc2856a8bbcb9237e428ae5377d4809583c83d4c'
 
 function countdown(seconds: number) {
   const units: [number, string][] = [[86400,'day'],[3600,'hour'],[60,'minute'],[1,'second']]
@@ -21,7 +23,7 @@ function countdown(seconds: number) {
   }).join(' ')
 }
 
-export function Floors({session}: {session: Session}) {
+export function Floors({session, switchMode}: {session: Session; switchMode: (mode: Mode) => void}) {
   const {mode, wallet, ready, revision, busy, transact} = session
   const [now, tick] = useState(nowSeconds)
   const [start, setStart] = useState(0)
@@ -39,13 +41,17 @@ export function Floors({session}: {session: Session}) {
     async () => Object.fromEntries(await Promise.all(open.map(async c =>
       [c, await api.price(c).catch(() => undefined)] as const))))
 
+  const other: Mode = mode === 'live' ? 'replay' : 'live'
+  const elsewhere = useRead(!!wallet && !!list.data && !policies.length && !start && other + key,
+    () => contracts(other).policies(wallet!.address, 0))
+
   function state(p: Policy): [string, string] {
     if (p.status === 1) return p.payout
-      ? ['Paid ' + usd(p.payout), 'The dollar fell below the floor.']
-      : ['No payout', 'The dollar stayed above the floor.']
+      ? ['Paid ' + usd(p.payout), 'The dollar fell below your floor. The fee was ' + usd(p.premium) + '.']
+      : ['No payout', 'The dollar stayed above your floor, so your paycheck didn’t need it. The fee was ' + usd(p.premium) + '.']
     if (p.status === 2) return ['Fee refunded', 'No exchange rate was available for payday.']
     const left = Number(p.expiry) - now
-    if (left <= -LEDGER_LAG) return ['Payday is here', 'Settle to check the final rate and get any payout.']
+    if (left <= -LEDGER_LAG) return ['Payday is here', 'Get your result within a day. After that, you may only get your fee back.']
     if (left <= 0) return ['Payday is here', 'Recording the final rate…']
     const price = rates.data?.[p.currency]
     return ['Payday in ' + countdown(left), price
@@ -63,6 +69,8 @@ export function Floors({session}: {session: Session}) {
   if (!policies.length && !start) return <div className="panel empty">
     <h2>No floors yet</h2>
     <p>Floors you buy with {mode === 'live' ? 'live rates' : 'the fast demo'} appear here, with a countdown to payday.</p>
+    {!!elsewhere.data?.length && <p><b>You have floors under {other === 'live' ? 'live rates' : 'the fast demo'}.</b> <button
+      className="link" onClick={() => switchMode(other)}>Show them</button></p>}
     <a className="primary" href="#/protect">Protect a paycheck</a>
   </div>
   return <>
@@ -78,8 +86,8 @@ export function Floors({session}: {session: Session}) {
           <button className="primary" disabled={busy} onClick={() => transact(async w => {
             const paid = await api.settle(w, p.id)
             return paid ? 'Floor #' + p.id + ' paid you ' + usd(paid) + '.'
-              : 'Floor #' + p.id + ' is settled. There was no payout.'
-          })}>Settle now</button>}
+              : 'No payout. The dollar stayed above floor #' + p.id + '.'
+          })}>Get my result</button>}
       </li>
     })}</ul>
     {!policies.length && <p>No older floors.</p>}
@@ -87,6 +95,9 @@ export function Floors({session}: {session: Session}) {
       {start > 0 && <button className="secondary" onClick={() => setStart(start - PAGE)}>Newer floors</button>}
       {policies.length === PAGE && <button className="secondary" onClick={() => setStart(start + PAGE)}>Older floors</button>}
     </div>
+    {mode === 'replay' && policies.some(p => p.status === 1 && !p.payout) && <p>Want to see a payout? About a
+      third of 10-day demo floors pay when set 1% below the rate. <a href="#/protect">Try another</a>, or <a
+      href={PAID_EXAMPLE} target="_blank" rel="noreferrer">see one that paid</a> on Stellar Expert.</p>}
     <p><a href={'https://stellar.expert/explorer/testnet/contract/' + config.vault}
       target="_blank" rel="noreferrer">View the contract on Stellar Expert</a></p>
   </>

@@ -18,7 +18,7 @@ try {
     await page.selectOption('select', currency)
     await fits()
   }
-  const slider = page.getByRole('slider', {name:'Floor rate'})
+  const slider = page.getByRole('slider', {name:'My floor'})
   const floor = async () => Number((await slider.getAttribute('aria-valuetext')).split(' ')[0])
   const start = await floor()
   await slider.press('ArrowRight')
@@ -28,10 +28,15 @@ try {
   assert(await floor() < start)
   await page.getByRole('button',{name:'Fast demo'}).click()
   await page.getByText('20 days').click()
+  // What people type survives a change of rates, and Brazilian number formats work.
+  await page.getByLabel('My paycheck').fill('2.500,00')
+  await page.getByRole('button',{name:'Live rates'}).click()
+  assert.equal(await page.getByLabel('My paycheck').inputValue(),'2.500,00')
+  await page.getByText('$250 here').waitFor()
   await page.goto(base+'#/pay?worker=G123&amount=1234&currency=EUR')
   await page.getByText('Worker’s Stellar address').waitFor()
   assert.equal(await page.getByPlaceholder('G…').inputValue(),'G123')
-  assert.equal(await page.getByLabel('Paycheck in dollars').inputValue(),'1234')
+  assert.equal(await page.getByLabel('Paycheck',{exact:true}).inputValue(),'1234')
   assert.equal(await page.locator('select').inputValue(),'EUR')
   await fits()
   for (const [route, title] of [['My floors','My floors'],['Vault','Fund the payouts']]) {
@@ -39,7 +44,7 @@ try {
     await page.getByRole('heading',{name:title,exact:true}).waitFor()
     await fits()
   }
-  await page.getByText('Connect my wallet').click()
+  await page.getByText('Use my Stellar wallet').click()
   await page.getByText('xBull',{exact:true}).first().waitFor({timeout:5000})
   assert.deepEqual(errors,[])
   console.log('Mobile layout, offline simulation, touch, keyboard, pay link, routes and wallet picker passed.')

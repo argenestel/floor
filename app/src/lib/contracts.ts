@@ -4,7 +4,6 @@ import {
 } from '@stellar/stellar-sdk'
 import deployments from '../deployments.json'
 import type { Wallet } from './wallet'
-import { maxFee } from './math'
 
 export type Mode = 'live' | 'replay'
 export type Quote = { price: bigint; spot_rate: bigint; premium: bigint; max_payout: bigint }
@@ -28,8 +27,13 @@ const errors = [
   'The vault price changed. Review it and try again.', 'You don’t have enough shares.',
 ]
 
+/** The rate or fee moved, and nothing was bought. Asking again at the new price can work. */
+export const isPriceChange = (error: unknown) => [errors[4], errors[9]].includes(message(error))
+
 export function message(error: unknown) {
   const reason = error instanceof Error ? error.message : String(error)
+  if (/failed to fetch|network ?error|load failed/i.test(reason))
+    return 'Couldn’t reach the Stellar test network. Check your connection and try again.'
   const code = reason.match(/Contract,\s*#?(\d+)/i)?.[1]
   return code && errors[+code] || (reason.length < 150 && error instanceof Error
     ? reason : 'The testnet request failed. Check the account and try again.')
@@ -61,6 +65,15 @@ async function read<T>(id: string, method: string, ...args: xdr.ScVal[]): Promis
 }
 
 async function send<T>(wallet: Wallet, id: string, method: string, ...args: xdr.ScVal[]): Promise<T> {
+  // If someone else's transaction lands first, ours can name the wrong ledger entries and fail.
+  // A failed transaction changes nothing, so build it again from the new state.
+  const result = await attempt<T>(wallet, id, method, args) ?? await attempt<T>(wallet, id, method, args)
+  if (!result) throw new Error('The transaction failed on testnet, and nothing was charged except the network fee. Try again.')
+  return result.value
+}
+
+/** Signs and submits once. Returns undefined if the ledger rejected it. */
+async function attempt<T>(wallet: Wallet, id: string, method: string, args: xdr.ScVal[]): Promise<{value: T} | undefined> {
   const {tx, sim} = await simulate(id, method, args, wallet.address)
   const signed = await wallet.sign(rpc.assembleTransaction(tx, sim).build())
   const sent = await server.sendTransaction(signed)
@@ -69,8 +82,8 @@ async function send<T>(wallet: Wallet, id: string, method: string, ...args: xdr.
   const result = await server.pollTransaction(sent.hash)
   if (result.status === 'NOT_FOUND')
     throw new Error('Confirmation pending. Check Stellar Expert before trying again. ' + sent.hash)
-  if (result.status !== 'SUCCESS') throw new Error('Transaction failed on testnet. Refresh and retry.')
-  return result.returnValue && scValToNative(result.returnValue)
+  if (result.status !== 'SUCCESS') return
+  return {value: result.returnValue && scValToNative(result.returnValue)}
 }
 
 export const faucet = (wallet: Wallet) => send<void>(wallet, deployments.token, 'faucet', address(wallet.address))
@@ -90,9 +103,9 @@ export function contracts(mode: Mode) {
       return data.price
     },
     quote: (terms: Terms) => read<Quote>(vault, 'quote', ...args(terms)),
-    purchase: (w: Wallet, terms: Terms, fee: bigint, worker?: string) =>
+    purchase: (w: Wallet, terms: Terms, highestFee: bigint, worker?: string) =>
       send<bigint>(w, vault, worker ? 'pay' : 'buy', address(w.address),
-        address(worker ?? w.address), ...args(terms), i128(maxFee(fee))),
+        address(worker ?? w.address), ...args(terms), i128(highestFee)),
     policies: (owner: string, start: number) => read<Policy[]>(vault, 'policies_of',
       address(owner), xdr.ScVal.scvU32(start), xdr.ScVal.scvU32(20)),
     settle: (w: Wallet, id: bigint) => send<bigint>(w, vault, 'settle', u64(id)),

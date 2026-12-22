@@ -8,7 +8,8 @@ export const max = (a: bigint, b: bigint) => a > b ? a : b
 export const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b
 export const rateFromPrice = (price: bigint) => PRICE * UNIT / price
 export const priceFromRate = (rate: bigint) => PRICE * UNIT / rate
-export const maxFee = (fee: bigint) => fee * 103n / 100n
+/** The most to authorise. The demo's rate jumps every 10 seconds, so its fee needs more room. */
+export const maxFee = (fee: bigint, replay = false) => fee * (replay ? 150n : 103n) / 100n
 
 export function payout(amount: bigint, floor: bigint, price: bigint, capBps = 1000n) {
   // The contract keeps nine decimals of the shortfall before applying it to the amount.

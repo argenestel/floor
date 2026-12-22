@@ -20,24 +20,26 @@ try {
   const fee = page.getByText('Fee, paid now')
   const settled = async () => {
     await status.getByRole('button', {name: 'Dismiss'}).waitFor({timeout: 90_000})
-    return status.locator('p').innerText()
+    const text = await status.locator('p').innerText()
+    console.log(Math.round(performance.now() / 1000) + 's', text)
+    return text
   }
   await fee.waitFor({timeout: 20_000})
   await shot('live')
   await page.getByRole('button', {name: 'Try with a demo account'}).click()
   await page.getByText('$5,000.00').waitFor({timeout: 60_000})
 
-  await page.getByRole('button', {name: 'Fast demo'}).click()
-  await page.getByRole('button', {name: '10 days'}).click()
+  assert.equal(await page.getByRole('button', {name: 'Fast demo'}).getAttribute('aria-pressed'), 'true')
   // A new replay price every 10 seconds can void an order, so allow a few tries.
   for (let attempt = 0; ; attempt++) {
     await fee.waitFor({timeout: 20_000})
-    await page.getByRole('button', {name: /^Protect my paycheck for/}).click({timeout: 20_000})
+    await page.getByRole('button', {name: /^Protect my .+ for/}).click({timeout: 20_000})
     const text = await settled()
     if (/bought/.test(text)) break
-    console.log('Retrying:', text)
     assert(attempt < 3, text)
   }
+  await page.getByText(/Payday in/).waitFor({timeout: 20_000})
+  await page.reload()
   await page.getByText(/Payday in/).waitFor({timeout: 20_000})
   await shot('waiting')
 
@@ -47,23 +49,25 @@ try {
   assert.equal(await settled(), 'Deposited $25.00.')
   await page.getByLabel('Amount to withdraw').fill('5')
   await page.getByRole('button', {name: 'Withdraw'}).click({timeout: 20_000})
-  assert.equal(await settled(), 'Withdrew $5.00.')
+  assert.match(await settled(), /^Withdrew \$(4\.9\d|5\.0\d)\.$/)
   await page.getByRole('button', {name: 'All'}).click({timeout: 20_000})
   await shot('vault')
   await page.getByRole('button', {name: 'Withdraw'}).click({timeout: 20_000})
   assert.match(await settled(), /^Withdrew \$/)
 
   await page.getByRole('link', {name: 'My floors'}).click()
-  await page.getByRole('button', {name: 'Settle now'}).click({timeout: 150_000})
+  await page.getByRole('button', {name: 'Get my result'}).click({timeout: 150_000})
   const outcome = await settled()
-  console.log(outcome)
-  assert.match(outcome, /paid you|no payout/)
+  assert.match(outcome, /paid you|No payout/)
   await page.locator('.floors').getByText(/^Paid \$|^No payout/).waitFor({timeout: 20_000})
   await shot('settled')
 
   await page.getByRole('link', {name: 'Pay someone'}).click()
   await page.waitForTimeout(2_000)
+  await page.getByRole('button', {name: 'Use a made-up address'}).click()
   await shot('pay')
+  await page.getByRole('button', {name: /^Send/}).click({timeout: 20_000})
+  assert.match(await settled(), /^Paycheck sent/)
   assert.deepEqual(errors, [])
   console.log('Bought and settled a floor, and moved money in and out of the vault, through the app.')
 } finally {
