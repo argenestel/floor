@@ -1,3 +1,4 @@
+import { Floors } from './screens/Floors'
 import { useEffect, useState } from 'react'
 import deployments from './deployments.json'
 import { balance, message, type Mode } from './lib/contracts'
@@ -6,7 +7,7 @@ import { useRead, type Session } from './lib/session'
 import { usd } from './lib/format'
 import { Protect } from './screens/Protect'
 
-const pages = {protect: 'Protect', pay: 'Pay someone'}
+const pages = {protect: 'Protect', pay: 'Pay someone', floors: 'My floors'}
 export function App() {
   const [hash, navigate] = useState(location.hash)
   const [mode, setMode] = useState<Mode>('live')
@@ -82,7 +83,7 @@ export function App() {
     </header>
     <main>
       <div className="heading">
-        <h1>{page === 'protect' ? 'What’s my paycheck worth?' : 'Send a paycheck with a floor'}</h1>
+        <h1>{page === 'protect' ? 'What’s my paycheck worth?' : page === 'pay' ? 'Send a paycheck with a floor' : pages[page]}</h1>
         <div className="switch" aria-label="Rates" role="group">
           {(['live','replay'] as const).map(m => <button key={m} aria-pressed={mode === m}
             disabled={busy} onClick={() => {
@@ -93,7 +94,8 @@ export function App() {
       </div>
       {mode === 'replay' && <p className="banner">Real 2025 rates, one trading day every 10 seconds, looping.</p>}
       <div role="status">{(notice || funds.error) && <p className="banner">{notice || funds.error}</p>}</div>
-      <Protect key={mode+hash} prefill={page === 'pay' ? new URLSearchParams(hash.split('?')[1]) : undefined} session={session} currency={currency} setCurrency={setCurrency}/>
+      {page === 'floors' ? <Floors key={mode+wallet?.address} session={session}/> :
+      <Protect key={mode+hash} prefill={page === 'pay' ? new URLSearchParams(hash.split('?')[1]) : undefined} session={session} currency={currency} setCurrency={setCurrency}/>}
       <footer>
         <span>Stellar testnet. {ready ? 'Test dollars only.' : 'Contracts are not deployed yet. Simulation only.'}</span>
         <span>Demo accounts are throwaway accounts. No real money.</span>

@@ -147,3 +147,8 @@ footer { margin-top:20px; font-size:.95rem; flex-wrap:wrap }
   footer { gap:6px }
   [data-currency=ARS] .plot { margin-inline:62px 23px }
 }
+.policy { display:flex; align-items:center; gap:24px; padding:20px 0; flex-wrap:wrap }
+.policy + .policy { border-top:1px solid #dfdfdb }
+.policy > div { flex:1; min-width:min(100%,240px) }
+.policy h2 { margin-bottom:10px }
+.policy .primary { width:140px }
